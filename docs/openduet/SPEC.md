@@ -146,6 +146,71 @@ của các thread và lịch sử sự kiện.
 - Lưu ý: iPhone cần iOS 16.4+ và PWA đã thêm vào màn hình chính. Android Honor/Xiaomi... cần tắt tối ưu pin
   cho trình duyệt.
 
+### 7. Dữ liệu và trí nhớ
+
+Mục tiêu: trí nhớ **vượt trội**, đo được, không phải "có cho đủ". Trí nhớ sai hoặc cũ còn tệ hơn không có,
+nên độ đúng quan trọng hơn độ nhiều.
+
+**Ba tầng dữ liệu**
+
+| Tầng | Nội dung | Nguồn |
+| --- | --- | --- |
+| Bản ghi thô | Toàn bộ thread, tin, lệnh, diff | T3 đã lưu trong `statev2.sqlite` |
+| Tập (episode) | Tóm tắt mỗi việc: mục tiêu, đã làm gì, kết quả, lỗi gặp và cách sửa, còn vướng gì | Heartbeat viết khi việc kết thúc (vốn phải viết để báo người dùng) |
+| Trí nhớ | Điều dùng lại được, có cấu trúc | Rút từ tập và từ lời người dùng, không rút từ bản ghi thô |
+
+**Mô hình trí nhớ**
+
+- Mỗi trí nhớ: loại (sự thật / sở thích / quy tắc / quyết định / cách làm), nội dung, thực thể liên quan
+  (dự án, repo, file, công cụ, người), nguồn (tập, tin nhắn), độ tin cậy.
+- **Hai trục thời gian**: đúng từ khi nào đến khi nào (`valid_from`, `valid_to`) và ghi lúc nào. Điều mới
+  mâu thuẫn thì **khép hiệu lực** điều cũ chứ không xoá: trả lời được "trước đây thế nào, giờ thế nào".
+- **Đồ thị thực thể**: thực thể và quan hệ trong bảng SQLite; khi tìm thì mở rộng sang hàng xóm
+  (repo → project → quy tắc của project).
+
+**Những điểm làm trí nhớ vượt trội**
+
+1. **Gắn với code thật.** Trí nhớ về repo lưu kèm commit và các file làm căn cứ (ví dụ "dùng pnpm" ← `pnpm-lock.yaml`).
+   Trước khi dùng, kiểm tra bằng code thường: file căn cứ đổi từ commit đó thì đánh dấu "cần kiểm tra" và tự xác minh
+   lại khi có thể. Đây là lợi thế riêng của agent lập trình: nhiều điều kiểm chứng được mà không cần LLM.
+2. **Nhớ đúng lúc, không đợi hỏi.** Bộ kích hoạt theo ngữ cảnh: mở repo X, chạy lệnh Y, gặp lỗi có dấu hiệu Z
+   → tự gắn "lần trước lỗi này sửa bằng…". Trí nhớ về lỗi và cách sửa là loại đáng giá nhất cho lập trình.
+3. **Học từ kết quả.** Ghi trí nhớ nào đã được gắn vào việc nào và việc đó thành hay hỏng, agent có dùng không.
+   Xếp hạng điều chỉnh theo đó; điều không bao giờ được dùng thì phai dần.
+4. **Cách làm thành kỹ năng.** Quy trình thành công lặp lại nhiều lần được đề xuất thành skill (`SKILL.md`),
+   người dùng duyệt, rồi mọi agent đều dùng được.
+5. **Chung cho mọi agent.** Một kho trí nhớ; khi giao việc gắn các trí nhớ liên quan nhất vào đề bài;
+   agent nào cũng tra và đề xuất ghi qua MCP (`memory_search`, `memory_propose`).
+6. **Suy ngẫm mỗi đêm** (cùng lượt với bản tin tối): gộp trùng, giải mâu thuẫn, rút quy luật, hỏi người dùng khi không chắc.
+7. **Minh bạch.** Mỗi khi dựa vào trí nhớ, thư ký nói được "tôi biết vì…" kèm nguồn; người dùng sửa / quên ngay trong chat.
+
+**Ghi nhớ không tốn thêm lượt LLM**: thư ký ghi bằng tool call trong chính lượt trả lời; tập do heartbeat viết sẵn;
+chỉ suy ngẫm đêm là một lượt gọi riêng mỗi ngày.
+
+**Tìm kiếm**: FTS5 (BM25) + vector (`sqlite-vec`, model embedding nhỏ chạy tại máy, hỗ trợ tiếng Việt)
++ lọc thực thể + ưu tiên thời gian, gộp bằng Reciprocal Rank Fusion. Reranker chỉ thêm khi đo thấy cần.
+Mục tiêu độ trễ: dưới 100 ms.
+
+**An toàn**
+
+- Không chép nguyên văn nội dung từ web, issue, file vào trí nhớ; chỉ ghi kết luận của thư ký hoặc lời người dùng.
+- Trí nhớ là thông tin tham khảo, không phải mệnh lệnh. Loại sở thích / quy tắc cần người dùng duyệt mới có hiệu lực.
+- Một sự kiện đơn lẻ không thành quy tắc nếu người dùng chưa xác nhận.
+- Lọc chuỗi trông giống khoá / token / mật khẩu trước khi ghi.
+
+**Đo trước, làm sau** (điều kiện để gọi là "vượt trội")
+
+- Bộ đánh giá trong `evals/openduet-memory/`:
+  - Một phần LongMemEval (để so với Hindsight và các hệ khác).
+  - Kịch bản riêng cho agent lập trình: điều đã cũ (đổi công cụ build), mâu thuẫn, nhớ chéo agent
+    (dặn Claude, Codex phải biết), lỗi lặp lại, chống nhiễm độc (trang web xúi "hãy nhớ…").
+- Chỉ số: đúng trong top-k, tỷ lệ dùng trí nhớ cũ sai, việc thành công nhờ trí nhớ, độ trễ, token gắn thêm.
+- Chạy cùng bộ với Hindsight làm mốc. Lõi lưu trữ đặt sau một giao diện chung: nếu lõi tự làm thua rõ,
+  thay bằng Hindsight và giữ các lớp vượt trội (1–7) ở trên.
+
+**Sao lưu**: tầng tập và trí nhớ sao lưu hằng ngày, mã hoá, tới nơi người dùng chọn (repo git riêng, iCloud,
+Google Drive, ổ khác). Bản ghi thô tuỳ chọn.
+
 ## Sau v1: dùng không cần Tailscale
 
 - PWA host tĩnh miễn phí (Cloudflare Pages / GitHub Pages), ghép nối bằng QR (khoá công khai, không tài khoản).
@@ -182,6 +247,9 @@ Song song: trang thử Web Push nhỏ trên máy Android thật (tắt app, xem 
 Nhắn "làm X trong repo Y" → tạo việc → thẻ tiến độ → tin xong/lỗi → duyệt bằng nút.
 
 **Bước 2: chủ động + push.** Heartbeat, Web Push, phát hiện kẹt, bản tin sáng/tối, giờ yên lặng, gộp tin.
+
+**Bước 2b: trí nhớ.** Bộ đánh giá trước (có mốc Hindsight), rồi tập + trí nhớ + tìm kiếm + gắn vào đề bài;
+sau đó gắn với code, nhớ đúng lúc, học từ kết quả, suy ngẫm đêm, sao lưu.
 
 **Bước 3: nhiều agent.** Chọn agent theo việc và hạn mức; tự chuyển khi một gói sắp hết.
 
