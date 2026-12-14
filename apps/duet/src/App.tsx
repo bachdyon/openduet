@@ -13,6 +13,7 @@ import {
   isSignedIn,
   redeemPairingToken,
 } from "./connection.ts";
+import { currentPushState, type DuetTask, enablePush, fetchTasks, type PushState } from "./api.ts";
 
 const ACTIVE_RUN = new Set(["preparing", "queued", "starting", "running", "waiting"]);
 
@@ -30,6 +31,7 @@ const readable = (text: string) => text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1"
 const subSessionNote = (text: string) => {
   const status = /ended: (\w+)/.exec(text)?.[1];
   if (status === "completed") return "Phiên phụ đã xong, thư ký đang kiểm tra";
+  if (text.startsWith("Phiên phụ")) return "Phiên phụ đang hỏi, thư ký đang xem";
   if (status === undefined) return "Cập nhật từ phiên phụ";
   return `Phiên phụ dừng (${status}), thư ký đang xem`;
 };
@@ -43,6 +45,8 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<DuetConnection | null>(null);
+  const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
+  const [push, setPush] = useState<PushState>("unsupported");
 
   useEffect(() => {
     let cancelled = false;
@@ -55,6 +59,7 @@ export function App() {
         if (!signedIn) return;
         opened = connect({ onState: setProjection, onStatus: setStatus });
         setConnection(opened);
+        void currentPushState().then(setPush);
       });
     return () => {
       cancelled = true;
@@ -73,6 +78,28 @@ export function App() {
   );
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
   const pending = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
+  const signedIn = auth === "in";
+
+  // Polls the sub-session list while the app is on screen, and at once when it comes back.
+  useEffect(() => {
+    if (!signedIn) return;
+    let stopped = false;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetchTasks().then((next) => {
+        if (!stopped) setTasks(next);
+      });
+    };
+    load();
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
+    const timer = setInterval(load, 15_000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [signedIn]);
 
   const send = () => {
     const text = draft.trim();
@@ -103,6 +130,31 @@ export function App() {
         <strong>openduet</strong>
         <span className={`status ${status}`}>{busy ? "Đang làm việc…" : STATUS_LABEL[status]}</span>
       </header>
+      {push === "off" ? (
+        <button type="button" className="banner" onClick={() => void enablePush().then(setPush)}>
+          Bật thông báo để biết khi việc xong hoặc cần bạn duyệt
+        </button>
+      ) : null}
+      {push === "denied" ? (
+        <p className="banner muted">Thông báo đang bị chặn. Mở cài đặt trình duyệt để bật lại.</p>
+      ) : null}
+      {tasks.length > 0 ? (
+        <section className="tasks">
+          {tasks.map((task) => (
+            <TaskCard
+              key={task.threadId}
+              task={task}
+              onDecide={(approve) => {
+                if (connection === null || task.approval === null) return;
+                void connection
+                  .decide(task.threadId, task.approval.requestId, approve)
+                  .then(fetchTasks)
+                  .then(setTasks);
+              }}
+            />
+          ))}
+        </section>
+      ) : null}
       <section className="log">
         {messages.length === 0 && status === "online" ? (
           <p className="hint">Nhắn việc cần làm, ví dụ: "sửa lỗi đăng nhập trong repo shop-api".</p>
@@ -124,7 +176,7 @@ export function App() {
           <Question key={request.requestId} request={request} connection={connection} />
         ))}
         {/* Remounts when something is added, which scrolls it into view. */}
-        <div key={`${messages.length}:${pending.length}`} ref={scrollIntoView} />
+        <div key={`${messages.length}:${pending.length}:${tasks.length}`} ref={scrollIntoView} />
       </section>
       {error ? <p className="error">{error}</p> : null}
       <form
@@ -195,6 +247,67 @@ function Question(props: {
           </div>
         </div>
       ))}
+    </article>
+  );
+}
+
+const TASK_STATUS: Record<DuetTask["status"], string> = {
+  running: "Đang làm",
+  waiting: "Chờ bạn",
+  done: "Xong",
+  failed: "Lỗi",
+  stopped: "Đã dừng",
+  idle: "Chưa chạy",
+};
+
+const clock = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+function TaskCard(props: {
+  readonly task: DuetTask;
+  readonly onDecide: (approve: boolean) => void;
+}) {
+  const { task } = props;
+  const [sent, setSent] = useState(false);
+  const since = task.completedAt ?? task.startedAt;
+  return (
+    <article className={`task ${task.status}${task.stuck ? " stuck" : ""}`}>
+      <div className="task-head">
+        <strong>{task.title}</strong>
+        <span className="task-status">
+          {task.stuck ? "Có vẻ kẹt" : TASK_STATUS[task.status]}
+          {since === null
+            ? null
+            : ` · ${clock.format(DateTime.toEpochMillis(DateTime.makeUnsafe(since)))}`}
+        </span>
+      </div>
+      {task.approval === null ? null : (
+        <div className="approval">
+          <p>Xin {task.approval.kind}</p>
+          {task.approval.detail === null ? null : <code>{task.approval.detail}</code>}
+          <div className="choices">
+            <button
+              type="button"
+              disabled={sent}
+              onClick={() => {
+                setSent(true);
+                props.onDecide(true);
+              }}
+            >
+              Duyệt
+            </button>
+            <button
+              type="button"
+              disabled={sent}
+              onClick={() => {
+                setSent(true);
+                props.onDecide(false);
+              }}
+            >
+              Từ chối
+            </button>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

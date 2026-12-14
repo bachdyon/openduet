@@ -5,7 +5,7 @@ import {
   MessageId,
   ORCHESTRATION_PROTOCOL_VERSION,
   type OrchestrationV2ThreadProjection,
-  type RuntimeRequestId,
+  RuntimeRequestId,
   ThreadId,
   WsRpcGroup,
 } from "@t3tools/contracts";
@@ -36,6 +36,8 @@ export interface DuetConnection {
   /** `busy`: a run is active, so the message waits for it instead of starting now. */
   readonly send: (text: string, busy: boolean) => Promise<void>;
   readonly answer: (requestId: RuntimeRequestId, answers: Record<string, string>) => Promise<void>;
+  /** Approves or declines a sub-session's permission request; only the user may do this. */
+  readonly decide: (threadId: string, requestId: string, approve: boolean) => Promise<void>;
   readonly close: () => void;
 }
 
@@ -139,6 +141,14 @@ export function connect(handlers: {
         threadId: MAIN_THREAD_ID,
         requestId,
         answers,
+      }),
+    decide: (threadId, requestId, approve) =>
+      dispatch({
+        type: "runtime-request.respond",
+        commandId: CommandId.make(`duet:${newId()}`),
+        threadId: ThreadId.make(threadId),
+        requestId: RuntimeRequestId.make(requestId),
+        decision: approve ? "accept" : "decline",
       }),
     close: () => {
       Effect.runFork(Scope.close(fiberScope, Exit.void));

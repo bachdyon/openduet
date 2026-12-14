@@ -136,3 +136,98 @@ header {
 .composer button:disabled {
   opacity: 0.4;
 }
+.banner {
+  margin: 8px 12px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #2b5bd7;
+  background: #16213d;
+  color: #dfe7ff;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.banner.muted {
+  border-color: #333;
+  background: #1b1b1b;
+  color: #9a9a9a;
+}
+.tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  max-height: 38dvh;
+  overflow-y: auto;
+  border-bottom: 1px solid #262626;
+}
+.task {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #1b1b1b;
+  border: 1px solid #2a2a2a;
+}
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.task-head strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-status {
+  color: #9a9a9a;
+  white-space: nowrap;
+}
+.task.running .task-status {
+  color: #7fb2ff;
+}
+.task.waiting .task-status,
+.task.stuck .task-status {
+  color: #e5a450;
+}
+.task.failed .task-status {
+  color: #ef6b6b;
+}
+.task.done {
+  opacity: 0.6;
+}
+.approval {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.approval p {
+  margin: 0 0 6px;
+}
+.approval code {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #111;
+  color: #ddd;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.approval .choices {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.approval button {
+  flex: 1;
+  border: 1px solid #3a3a3a;
+  background: #262626;
+  color: #eee;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+.approval button:first-child {
+  background: #2b5bd7;
+  border-color: #2b5bd7;
+}

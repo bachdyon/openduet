@@ -75,3 +75,30 @@ vp -C apps/duet build
 - Phiên chính được đánh thức, rồi hỏi bằng 3 nút (Giữ nguyên / Push + tạo PR / Merge). Bấm "Giữ nguyên" thì nó trả lời và không push.
 - Còn thiếu: thẻ tiến độ khi phiên phụ đang chạy, chuyển câu hỏi của phiên phụ lên phiên chính, Web Push, đăng nhập bằng danh tính Tailscale. Các phần này để Bước 2.
 - Bundle PWA khoảng 890 KB (vì kéo theo contracts). Tạm chấp nhận, sẽ tối ưu sau.
+
+## Bước 2: chủ động và thông báo đẩy
+
+- **Web Push** tự viết (`apps/server/src/duet/webPush.ts`: VAPID + mã hoá aes128gcm), không thêm thư viện.
+  - Test khớp vector mẫu RFC 8291: `vp test run src/duet/webPush.test.ts` (chạy trong `apps/server`).
+  - Khoá VAPID và danh sách thiết bị nằm ở `<home>/duet/` (quyền 0600).
+- **Heartbeat** (`Heartbeat.ts`) chạy bằng code thường, không gọi model:
+  - phiên chính trả lời xong → đẩy tóm tắt; phiên chính hỏi → đẩy ngay (bỏ qua giờ yên lặng);
+  - phiên phụ xin duyệt quyền → đẩy ngay, và PWA hiện nút Duyệt / Từ chối trên thẻ;
+  - phiên phụ hỏi → đánh thức phiên chính để nó tự trả lời hoặc hỏi bạn (phiên chính không duyệt quyền thay bạn);
+  - 10 phút không có tiến triển → báo "có vẻ bị kẹt";
+  - gộp các tin cách nhau dưới 3 giây; giờ yên lặng 22:00–07:00 giữ tin không gấp, sáng ra gửi gộp.
+- **Bản tin sáng 08:00 và tổng kết tối 21:00**: hai tác vụ hẹn giờ của T3, chạy trong phiên chính.
+- **PWA**: nút "Bật thông báo", thẻ tiến độ cho từng phiên phụ (cập nhật mỗi 15 giây khi đang mở app).
+  - Service worker không hiện thông báo khi app đang mở trên màn hình.
+- Route: `GET /api/duet/tasks`, `GET /api/duet/push/key`, `POST /api/duet/push/subscribe|unsubscribe`.
+  Dùng chung phiên đăng nhập và quyền (scope) với web app.
+
+### Kết quả thử Bước 2
+
+- Giao việc `divide` cho Codex: thẻ "Đang làm" → "Xong". Phiên chính tóm tắt trước rồi mới hỏi,
+  và tự phát hiện nhánh `divide` sẽ xung đột với nhánh `multiply`.
+- Phiên phụ ở chế độ `approval-required` chạy `touch`: thẻ hiện "Chờ bạn · Xin chạy lệnh `touch approval-test.txt`" với 2 nút.
+  (`ls` thì Claude tự cho phép nên không hỏi.)
+- Chưa thử: bấm Duyệt (Claude không được tự duyệt quyền thay người dùng), thông báo đẩy thật
+  (trình duyệt tích hợp chặn quyền thông báo) — cần thử trên điện thoại.
+- Phiên phụ giao trước khi có heartbeat sẽ không có thẻ (heartbeat nhận ra phiên phụ qua tin nhắn đầu tiên của nó).

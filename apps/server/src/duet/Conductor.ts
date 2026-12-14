@@ -4,6 +4,7 @@ import {
   CommandId,
   type ModelSelection,
   ProjectId,
+  ScheduledTaskId,
   type ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
@@ -22,6 +23,7 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { CONDUCTOR_AGENTS_MD, CONDUCTOR_CLAUDE_MD } from "./conductorInstructions.ts";
 
@@ -42,6 +44,51 @@ const preferClaude = (providers: ReadonlyArray<ServerProvider>): ModelSelection 
     ? undefined
     : { instanceId: claude.instanceId, model: model.slug };
 };
+
+const DIGESTS = [
+  {
+    id: "openduet-digest-morning",
+    title: "Bản tin sáng",
+    timeOfDay: "08:00",
+    prompt:
+      "Bản tin sáng. Xem các phiên phụ bạn đã giao (t3_thread_list, t3_thread_read khi cần). Viết tối đa 5 dòng: việc xong từ hôm qua, việc đang chạy, việc đang chờ người dùng. Không có gì thì nói một câu ngắn. Đừng giao việc mới.",
+  },
+  {
+    id: "openduet-digest-evening",
+    title: "Tổng kết tối",
+    timeOfDay: "21:00",
+    prompt:
+      "Tổng kết tối. Xem các phiên phụ bạn đã giao hôm nay. Viết tối đa 5 dòng: đã xong gì, còn dở gì, có gì cần người dùng quyết trước khi ngủ. Không có gì thì nói một câu ngắn. Đừng giao việc mới.",
+  },
+] as const;
+
+// Runs in the main session, so the reply reaches the user as a chat message and a push.
+const ensureDigests = Effect.fn("DuetConductor.ensureDigests")(function* (projectId: ProjectId) {
+  const scheduled = yield* ScheduledTasks.ScheduledTaskService;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const shell = yield* threads.getThreadShell(DUET_MAIN_THREAD_ID);
+  if (shell === null) return;
+  for (const digest of DIGESTS) {
+    const id = ScheduledTaskId.make(digest.id);
+    if ((yield* scheduled.find(id)) !== null) continue;
+    yield* scheduled.upsert({
+      id,
+      title: digest.title,
+      prompt: digest.prompt,
+      enabled: true,
+      schedule: { type: "fixed_time", timeOfDay: digest.timeOfDay },
+      projectId,
+      threadId: DUET_MAIN_THREAD_ID,
+      threadMode: "continue",
+      workspaceStrategy: { type: "root" },
+      modelSelection: shell.modelSelection,
+      runtimeMode: shell.runtimeMode,
+      interactionMode: shell.interactionMode,
+      createdBy: "system",
+      creationSource: "server",
+    });
+  }
+});
 
 const ensureMainSession = Effect.fn("DuetConductor.ensureMainSession")(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -69,7 +116,10 @@ const ensureMainSession = Effect.fn("DuetConductor.ensureMainSession")(function*
         workspaceRoot: home,
       })).project.id;
 
-  if ((yield* threads.getThreadShell(DUET_MAIN_THREAD_ID)) !== null) return;
+  if ((yield* threads.getThreadShell(DUET_MAIN_THREAD_ID)) !== null) {
+    yield* ensureDigests(projectId);
+    return;
+  }
 
   const project = yield* projects.getById(projectId);
   if (Option.isNone(project)) return yield* Effect.fail("openduet home project vanished");
@@ -107,6 +157,7 @@ const ensureMainSession = Effect.fn("DuetConductor.ensureMainSession")(function*
     creationSource: "server",
   });
   yield* Effect.logInfo("openduet main session created", { threadId: DUET_MAIN_THREAD_ID });
+  yield* ensureDigests(projectId);
 });
 
 export const start = ensureMainSession().pipe(

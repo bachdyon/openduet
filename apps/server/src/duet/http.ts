@@ -1,0 +1,91 @@
+import {
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { DuetHeartbeat } from "./Heartbeat.ts";
+import { DuetPush, PushSubscription } from "./Push.ts";
+
+// Same session as the web app (cookie, origin-checked by EnvironmentAuth), same scopes as its RPCs.
+const authorized = Effect.fn("DuetHttp.authorized")(function* <E, R>(
+  scope: AuthEnvironmentScope,
+  handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const auth = yield* EnvironmentAuth.EnvironmentAuth;
+  const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);
+  if (session._tag === "None") return HttpServerResponse.text("Unauthorized", { status: 401 });
+  if (!session.value.scopes.includes(scope)) {
+    return HttpServerResponse.text("Forbidden", { status: 403 });
+  }
+  return yield* handler;
+});
+
+const badRequest = () => Effect.succeed(HttpServerResponse.text("Bad Request", { status: 400 }));
+
+const pushKeyRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/push/key",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const push = yield* DuetPush;
+      return HttpServerResponse.jsonUnsafe({ publicKey: push.publicKey });
+    }),
+  ),
+);
+
+const subscribeRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/push/subscribe",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const push = yield* DuetPush;
+      const subscription = yield* HttpServerRequest.schemaBodyJson(PushSubscription);
+      yield* push.subscribe(subscription);
+      yield* push.send({
+        title: "openduet",
+        body: "Đã bật thông báo trên thiết bị này.",
+        tag: "openduet-welcome",
+      });
+      return HttpServerResponse.jsonUnsafe({ ok: true });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
+const unsubscribeRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/push/unsubscribe",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const push = yield* DuetPush;
+      const { endpoint } = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({ endpoint: Schema.String }),
+      );
+      yield* push.unsubscribe(endpoint);
+      return HttpServerResponse.jsonUnsafe({ ok: true });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
+const tasksRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/tasks",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const heartbeat = yield* DuetHeartbeat;
+      return HttpServerResponse.jsonUnsafe({ tasks: yield* heartbeat.listTasks });
+    }),
+  ),
+);
+
+export const routes = Layer.mergeAll(pushKeyRoute, subscribeRoute, unsubscribeRoute, tasksRoute);
