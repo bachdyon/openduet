@@ -1,0 +1,10 @@
+{
+  "name": "openduet",
+  "short_name": "openduet",
+  "start_url": "/duet/",
+  "scope": "/duet/",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [{ "src": "/duet/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

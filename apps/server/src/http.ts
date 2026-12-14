@@ -1,3 +1,4 @@
+import { DUET_PATH_PREFIX, isDuetPath, resolveDuetStaticDir } from "./duet/static.ts";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as Mime from "effect/http/Mime";
 import {
@@ -920,18 +921,28 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     }
 
     const config = yield* ServerConfig.ServerConfig;
-    if (config.devUrl && isDevProxiedPath(url.value.pathname)) {
+    const duet = isDuetPath(url.value.pathname);
+    if (config.devUrl && !duet && isDevProxiedPath(url.value.pathname)) {
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
 
-    if (config.devUrl && isLoopbackHostname(url.value.hostname)) {
+    if (config.devUrl && !duet && isLoopbackHostname(url.value.hostname)) {
       return HttpServerResponse.redirect(resolveDevRedirectUrl(config.devUrl, url.value), {
         status: 302,
       });
     }
 
-    const staticDir =
-      config.staticDir ?? (config.devUrl ? yield* ServerConfig.resolveStaticDir() : undefined);
+    const staticDir = duet
+      ? yield* resolveDuetStaticDir()
+      : (config.staticDir ?? (config.devUrl ? yield* ServerConfig.resolveStaticDir() : undefined));
+    if (!staticDir && duet) {
+      return HttpServerResponse.text(
+        "openduet is not built: run `vp run --filter @openduet/duet build`.",
+        {
+          status: 503,
+        },
+      );
+    }
     if (!staticDir && config.devUrl) {
       // `vp run dev --share --built` prints the pairing URL before its first
       // web build lands in apps/web/dist. Reload until it does.
@@ -948,7 +959,10 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
 
     const path = yield* Path.Path;
     const staticRoot = path.resolve(staticDir);
-    const staticRequestPath = url.value.pathname === "/" ? "/index.html" : url.value.pathname;
+    const requestPath = duet
+      ? url.value.pathname.slice(DUET_PATH_PREFIX.length) || "/"
+      : url.value.pathname;
+    const staticRequestPath = requestPath === "/" ? "/index.html" : requestPath;
     const rawStaticRelativePath = staticRequestPath.replace(/^[/\\]+/, "");
     const hasRawLeadingParentSegment = rawStaticRelativePath.startsWith("..");
     const staticRelativePath = path.normalize(rawStaticRelativePath).replace(/^[/\\]+/, "");

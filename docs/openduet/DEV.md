@@ -48,3 +48,30 @@ vp run dev --home-dir /Users/bachdyon/maus/openduet/.t3/dev
   Phiên chính của openduet không gắn dự án, nên cần giao việc sang dự án khác (ADR-0006).
 - Phiên cha nói rõ là nó chỉ dựa vào báo cáo của phiên con, không tự kiểm tra lại.
   Conductor của openduet nên tự kiểm tra kết quả (đọc diff, chạy test) trước khi báo "xong".
+
+## Bước 1: chat qua PWA
+
+Mở `http://127.0.0.1:5733/duet/` (cùng cổng với web, nên dùng chung phiên đăng nhập đã ghép cặp).
+Điện thoại: chạy `vp run dev --share`, mở link ghép cặp trên điện thoại, rồi vào `/duet/` trên cùng địa chỉ.
+Ghép thẳng vào PWA: thay `/pair#token=...` bằng `/duet/#token=...`.
+
+PWA được server phục vụ ở dạng đã build, kể cả khi dev. Sửa `apps/duet` xong thì build lại:
+
+```bash
+vp -C apps/duet build
+```
+
+- Khi server khởi động, Conductor (`apps/server/src/duet`) tự tạo:
+  - thư mục `<home>/duet-home`, có `AGENTS.md` (luật cho phiên chính) và `CLAUDE.md`;
+  - dự án `openduet-home` và phiên chính `openduet-main` (ưu tiên Claude Sonnet 5.5).
+- `AGENTS.md` được ghi lại mỗi lần khởi động. Sửa luật thì sửa `conductorInstructions.ts`, đừng sửa file trong `duet-home`.
+- Đổi `packages/shared/src/devProxy.ts` thì phải khởi động lại cả `vp run dev` (Vite giữ bản cũ trong bộ nhớ).
+
+### Kết quả thử Bước 1
+
+- Nhắn trong PWA: "Thêm hàm multiply(a, b) vào calc.py kèm một test nhỏ, trong repo …/sample-proj".
+- Phiên chính mở một phiên phụ Claude trong worktree riêng (`t3_thread_launch` + `notifyOnCompletion`) và báo một câu.
+- Phiên phụ commit `feat: add multiply to calc` trên nhánh `t3/add-calc-multiply`. Tự chạy lại test: 4/4 đạt.
+- Phiên chính được đánh thức, rồi hỏi bằng 3 nút (Giữ nguyên / Push + tạo PR / Merge). Bấm "Giữ nguyên" thì nó trả lời và không push.
+- Còn thiếu: thẻ tiến độ khi phiên phụ đang chạy, chuyển câu hỏi của phiên phụ lên phiên chính, Web Push, đăng nhập bằng danh tính Tailscale. Các phần này để Bước 2.
+- Bundle PWA khoảng 890 KB (vì kéo theo contracts). Tạm chấp nhận, sẽ tối ưu sau.

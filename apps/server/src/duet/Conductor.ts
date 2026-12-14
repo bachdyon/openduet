@@ -1,0 +1,123 @@
+// openduet main session (ADR-0006): one long-lived thread in a home folder that hands work to
+// sub-sessions. This service only makes sure the home folder and that thread exist.
+import {
+  CommandId,
+  type ModelSelection,
+  ProjectId,
+  type ServerProvider,
+  ThreadId,
+} from "@t3tools/contracts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
+
+import * as ServerConfig from "../config.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { CONDUCTOR_AGENTS_MD, CONDUCTOR_CLAUDE_MD } from "./conductorInstructions.ts";
+
+export const DUET_HOME_PROJECT_ID = ProjectId.make("openduet-home");
+export const DUET_MAIN_THREAD_ID = ThreadId.make("openduet-main");
+const PREFERRED_MODEL = "claude-sonnet-5-5";
+
+const preferClaude = (providers: ReadonlyArray<ServerProvider>): ModelSelection | undefined => {
+  const claude = providers.find(
+    (provider) =>
+      provider.driver === "claudeAgent" &&
+      provider.enabled &&
+      (provider.status === "ready" || provider.status === "warning"),
+  );
+  const model =
+    claude?.models.find((candidate) => candidate.slug === PREFERRED_MODEL) ?? claude?.models[0];
+  return claude === undefined || model === undefined
+    ? undefined
+    : { instanceId: claude.instanceId, model: model.slug };
+};
+
+const ensureMainSession = Effect.fn("DuetConductor.ensureMainSession")(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const projects = yield* ProjectService.ProjectService;
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const launches = yield* ThreadLaunch.ThreadLaunchService;
+  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const settingsService = yield* ServerSettings.ServerSettingsService;
+
+  const home = path.join(config.baseDir, "duet-home");
+  yield* fileSystem.makeDirectory(home, { recursive: true });
+  // Product-owned files: rewritten on every start so instruction updates ship with the server.
+  yield* fileSystem.writeFileString(path.join(home, "AGENTS.md"), CONDUCTOR_AGENTS_MD);
+  yield* fileSystem.writeFileString(path.join(home, "CLAUDE.md"), CONDUCTOR_CLAUDE_MD);
+
+  const existing = yield* projects.getByWorkspaceRoot(home);
+  const projectId = Option.isSome(existing)
+    ? existing.value.id
+    : (yield* projects.bootstrap({
+        commandId: CommandId.make("openduet:home-project"),
+        projectId: DUET_HOME_PROJECT_ID,
+        title: "openduet",
+        workspaceRoot: home,
+      })).project.id;
+
+  if ((yield* threads.getThreadShell(DUET_MAIN_THREAD_ID)) !== null) return;
+
+  const project = yield* projects.getById(projectId);
+  if (Option.isNone(project)) return yield* Effect.fail("openduet home project vanished");
+  const settings = resolveProjectSettings(
+    yield* settingsService.getSettings,
+    projectId,
+    project.value,
+  ).settings;
+  const providers = yield* providerRegistry.getProviders;
+  const modelSelection =
+    preferClaude(providers) ??
+    resolveNewThreadModelSelection({
+      defaultSelection: settings.defaultModelSelection,
+      fallbackSelection: settings.fallbackModelSelection,
+      providers,
+      settings,
+      projectId,
+      now: DateTime.toEpochMillis(yield* DateTime.now),
+    }).selection ??
+    undefined;
+  // Providers report ready a few seconds after start; the retry below covers that window.
+  if (modelSelection === undefined) return yield* Effect.fail("no ready provider yet");
+
+  yield* launches.launch({
+    commandId: CommandId.make("openduet:main-thread"),
+    threadId: DUET_MAIN_THREAD_ID,
+    projectId,
+    title: "openduet",
+    titleRenamed: true,
+    modelSelection,
+    runtimeMode: settings.defaultRuntimeMode,
+    interactionMode: "default",
+    workspaceStrategy: { type: "root" },
+    createdBy: "system",
+    creationSource: "server",
+  });
+  yield* Effect.logInfo("openduet main session created", { threadId: DUET_MAIN_THREAD_ID });
+});
+
+export const start = ensureMainSession().pipe(
+  Effect.tapError((cause) => Effect.logWarning("openduet main session not ready", { cause })),
+  // oxlint-disable-next-line t3code/no-unbounded-retry -- providers become ready at an unknown time after start; backs off to a minute
+  Effect.retry({
+    schedule: Schedule.exponential("2 seconds").pipe(
+      Schedule.modifyDelay(({ duration }) =>
+        Effect.succeed(Duration.min(duration, Duration.minutes(1))),
+      ),
+    ),
+  }),
+  Effect.ignore,
+);
