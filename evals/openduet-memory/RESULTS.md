@@ -19,7 +19,7 @@ Mẫu nhỏ, chỉ để thấy xu hướng: một câu đúng/sai làm lệch 4
 | Bộ | Mức trần | lean | lean2 | Hindsight | Cognee |
 | --- | --- | --- | --- | --- | --- |
 | LongMemEval nhỏ (24 câu, ~10 phiên/câu) | 96% | **83%** | **83%** | 75% | 54% |
-| Kịch bản tiếng Việt cho agent lập trình (15 câu, ~23 phiên/câu) | 93%* | **93%*** | **93%*** | **93%*** | đang chạy |
+| Kịch bản tiếng Việt cho agent lập trình (15 câu, ~23 phiên/câu) | 93%* | **93%*** | **93%*** | **93%*** | **93%*** |
 | LongMemEval khó, cùng 12 câu (~50 phiên/câu) | 9/12 | 8/12 | 6/12 | **9/12** | không chạy (~10 giờ) |
 | LongMemEval khó, 30 câu | 80% | 60% | 63% | — | — |
 
