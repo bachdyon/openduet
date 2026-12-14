@@ -3,6 +3,8 @@
 - Ngày: 2026-12-15
 - Trạng thái: Chấp nhận
 
+Giải thích lean2 và toàn bộ quá trình so sánh: [0004a](0004a-lean2-va-qua-trinh-so-sanh.md).
+
 ## Bối cảnh
 Trí nhớ là lõi của sản phẩm: nếu nhớ kém thì trợ lý chủ động trở nên vô nghĩa.
 Đã đo thật (Haiku đọc, Sonnet chấm, ngữ cảnh tối đa 8.000 ký tự) trên LongMemEval (bản nhỏ và bản khó ~50 phiên/câu)

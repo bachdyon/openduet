@@ -9,6 +9,7 @@ Khi đổi ý, không sửa nội dung cũ: viết ADR mới và đánh dấu AD
 | [0002](0002-pwa-chat-only.md) | Chỉ có chat, dạng PWA; không app native, không Telegram | Chấp nhận |
 | [0003](0003-ket-noi-tailscale-web-push.md) | v1 kết nối qua Tailscale, thông báo bằng Web Push; nhà phát triển không tốn tiền | Chấp nhận |
 | [0004](0004-tri-nho-lean2.md) | Trí nhớ tự làm (lean2), không dùng Hindsight/Cognee | Chấp nhận |
+| [0004a](0004a-lean2-va-qua-trinh-so-sanh.md) | Phụ lục: lean2 là gì, các vòng so sánh và số liệu | Tham khảo |
 | [0005](0005-quy-tac-dua-tri-nho-va-an-toan.md) | Quy tắc đưa trí nhớ cho agent, eval bắt buộc, an toàn dữ liệu | Chấp nhận |
 
 Thiết kế chi tiết: `docs/openduet/SPEC.md`. Số liệu đo trí nhớ: `evals/openduet-memory/RESULTS.md`.
