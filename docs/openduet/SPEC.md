@@ -103,11 +103,20 @@ Trên điện thoại chỉ mở link rồi "Thêm vào màn hình chính".
 - Sau khi xác thực, gateway dùng một phiên nội bộ có scope của T3 để gọi các service có sẵn.
 - Một WebSocket cho mỗi PWA đang mở: đẩy tin mới, cập nhật thẻ tiến độ, nhận tin và lệnh bấm nút.
 
-### 3. Conductor (thread điều phối)
+### 3. Conductor: phiên chính và phiên phụ (cốt lõi, xem `.dev/adr/0006-phien-chinh-va-phien-phu.md`)
 
-- Mỗi người dùng có một thread "Duet" chạy lâu dài, không gắn project, trên agent người dùng chọn.
-- Tin từ app đi vào thread này. Conductor dùng công cụ MCP sẵn có để tạo việc, giao việc cho agent
-  phù hợp và trả lời người dùng.
+- **Luôn có một phiên chính** cho mỗi người dùng: sống lâu dài, không gắn dự án, là nơi duy nhất người dùng chat.
+  Phiên chính không tự sửa code.
+- **Mỗi việc là một phiên phụ** trên agent phù hợp (Claude Code, Codex, ...), trong dự án hoặc worktree của việc đó.
+  Đề bài gồm mục tiêu, phạm vi, tiêu chí xong và trí nhớ liên quan.
+- **Phiên phụ cập nhật về phiên chính**:
+  - xong hoặc lỗi: kết quả đánh thức phiên chính (`delegate_task` với `completionWake: "always"`);
+  - hỏi hoặc bị chặn: câu hỏi chuyển lên phiên chính (`DelegatedTaskQuestionReactor`), phiên chính tự trả lời
+    hoặc hỏi người dùng;
+  - việc cần duyệt luôn qua Inbox.
+- Trạng thái việc nằm trong cơ sở dữ liệu. Phiên chính được làm mới ngữ cảnh khi gần đầy hoặc mỗi ngày,
+  rồi nạp lại từ trí nhớ và danh sách việc đang mở.
+- Phải làm thêm: `delegate_task` hiện chỉ trong cùng dự án, cần giao được sang dự án khác.
 - Hành vi nằm trong một system prompt / skill riêng. Trả lời ngắn, dễ đọc trên điện thoại, ưu tiên nút.
 
 ### 4. Heartbeat (phần chủ động)
