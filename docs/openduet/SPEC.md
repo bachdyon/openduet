@@ -209,6 +209,11 @@ Mục tiêu độ trễ: dưới 100 ms.
   cách xử lý thời gian. Số benchmark do các hãng tự công bố không so trực tiếp được, phải chạy lại cùng điều kiện. Lõi lưu trữ đặt sau một giao diện chung: nếu lõi tự làm thua rõ,
   thay bằng Hindsight và giữ các lớp vượt trội (1–7) ở trên.
 
+**Kết quả thử đầu tiên** (2026-12-14, mẫu nhỏ): xem `evals/openduet-memory/RESULTS.md`. Bản gọn không gọi LLM khi ghi
+đã ngang Hindsight ở độ đúng, nhanh hơn hàng chục lần. Hai bài học đưa vào thiết kế:
+- Ngân sách ngữ cảnh chọn theo độ liên quan trước, rồi mới xếp theo ngày; không được để điều mới nhất bị cắt.
+- Lượt rút trí nhớ chạy không kèm ngữ cảnh tài khoản và qua bộ lọc thông tin cá nhân (đã thấy email bị chép vào trí nhớ).
+
 **Sao lưu**: tầng tập và trí nhớ sao lưu hằng ngày, mã hoá, tới nơi người dùng chọn (repo git riêng, iCloud,
 Google Drive, ổ khác). Bản ghi thô tuỳ chọn.
 
