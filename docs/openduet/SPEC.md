@@ -205,7 +205,8 @@ Mục tiêu độ trễ: dưới 100 ms.
   - Kịch bản riêng cho agent lập trình: điều đã cũ (đổi công cụ build), mâu thuẫn, nhớ chéo agent
     (dặn Claude, Codex phải biết), lỗi lặp lại, chống nhiễm độc (trang web xúi "hãy nhớ…").
 - Chỉ số: đúng trong top-k, tỷ lệ dùng trí nhớ cũ sai, việc thành công nhờ trí nhớ, độ trễ, token gắn thêm.
-- Chạy cùng bộ với Hindsight làm mốc. Lõi lưu trữ đặt sau một giao diện chung: nếu lõi tự làm thua rõ,
+- Chạy cùng bộ với các hệ làm mốc: Hindsight, Supermemory, Cognee (đều chạy tại máy được); Graphiti để tham khảo
+  cách xử lý thời gian. Số benchmark do các hãng tự công bố không so trực tiếp được, phải chạy lại cùng điều kiện. Lõi lưu trữ đặt sau một giao diện chung: nếu lõi tự làm thua rõ,
   thay bằng Hindsight và giữ các lớp vượt trội (1–7) ở trên.
 
 **Sao lưu**: tầng tập và trí nhớ sao lưu hằng ngày, mã hoá, tới nơi người dùng chọn (repo git riêng, iCloud,
