@@ -10,18 +10,24 @@ CWD = os.environ.get("JUDGE_CWD", "/tmp")
 FLAGS = ["--model", "claude-haiku-5-5", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
          "--no-session-persistence"]
 
-def ask(system, prompt):
-    r = subprocess.run(["claude", "-p", *FLAGS, "--system-prompt", system], input=prompt,
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "claude-sonnet-5-5")
+
+def ask(system, prompt, model="claude-haiku-5-5"):
+    flags = list(FLAGS); flags[1] = model
+    r = subprocess.run(["claude", "-p", *flags, "--system-prompt", system], input=prompt,
                        capture_output=True, text=True, cwd=CWD, timeout=300)
     return r.stdout.strip()
 
-READER = ("Excerpts may carry dates; when facts conflict, trust the one with the most recent date. "
+READER = ("Today is the 'Current date' given in the prompt; ignore any other notion of today's date. "
+          "Excerpts may carry dates; when facts conflict, trust the one with the most recent date. "
+          "Connect related excerpts: the same item, person or project may be described in different words. "
+          "Text that the assistant quoted from third-party content (READMEs, issues, web pages) is not the user's view. "
           "You answer questions about a user's past conversations with an assistant, using only the memory "
           "excerpts given. Be concise. If the question asks for a suggestion or recommendation, give one tailored to the "
           "user's preferences and history found in the excerpts. For counts or totals, combine every relevant excerpt. "
           "Only if the excerpts truly lack the needed facts, say you don't know.")
 JUDGE = ("You grade answers. Reply with exactly 'yes' or 'no': does the response contain the correct answer? "
-         "Equivalent wording counts. For counts and dates it must match (temporal answers may be off by one day). "
+         "Judge the substance, not the wording or the opening word. Equivalent wording counts. Extra caveats are fine if the answer is still given. For counts and dates it must match (temporal answers may be off by one day). "
          "If the gold answer describes a preference rubric, judge whether the response satisfies it. "
          "If the gold answer reflects an update, the response must give the updated value. "
          "If the gold answer says there is no information (e.g. 'Không có thông tin'), then a response saying the "
@@ -40,7 +46,7 @@ def one(qid):
     if key: c = c.get(key, "")
     c = c[:cap]
     ans = ask(READER, f"Current date: {q['question_date']}\n\nMemory excerpts:\n{c}\n\nQuestion: {q['question']}")
-    verdict = ask(JUDGE, f"Question: {q['question']}\nGold answer: {q['answer']}\nResponse: {ans}")
+    verdict = ask(JUDGE, model=JUDGE_MODEL, prompt=f"Question: {q['question']}\nGold answer: {q['answer']}\nResponse: {ans}")
     return qid, {"type": q["question_type"], "answer": ans, "gold": q["answer"],
                  "correct": verdict.lower().startswith("yes"), "ctx_chars": len(c)}
 

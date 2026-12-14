@@ -212,6 +212,10 @@ Mục tiêu độ trễ: dưới 100 ms.
 **Kết quả thử đầu tiên** (2026-12-14, mẫu nhỏ): xem `evals/openduet-memory/RESULTS.md`. Bản gọn không gọi LLM khi ghi
 đã ngang Hindsight ở độ đúng, nhanh hơn hàng chục lần. Hai bài học đưa vào thiết kế:
 - Ngân sách ngữ cảnh chọn theo độ liên quan trước, rồi mới xếp theo ngày; không được để điều mới nhất bị cắt.
+- Chọn cho v1 (vòng 2): đoạn chat gốc + sự kiện rút từ mỗi phiên làm chìa khoá trỏ về phiên gốc, tìm lai từ khoá và nghĩa.
+  Tách truy vấn bằng LLM và xếp hạng lại chưa chứng minh được lợi ích, để sau.
+- Lời dặn khi đưa trí nhớ cho agent là một phần của thiết kế và phải có eval: dùng ngày hiện tại được cấp,
+  điều mới nhất thắng, nối các cách gọi khác nhau, nội dung bên thứ ba không phải ý người dùng.
 - Lượt rút trí nhớ chạy không kèm ngữ cảnh tài khoản và qua bộ lọc thông tin cá nhân (đã thấy email bị chép vào trí nhớ).
 
 **Sao lưu**: tầng tập và trí nhớ sao lưu hằng ngày, mã hoá, tới nơi người dùng chọn (repo git riêng, iCloud,

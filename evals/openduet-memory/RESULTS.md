@@ -48,6 +48,39 @@ Mẫu nhỏ, chỉ để thấy xu hướng: một câu đúng/sai làm lệch 4
 7. **Điều khoản**: Hindsight tự cảnh báo rằng dùng gói Claude để gọi model tự động có thể trái điều khoản của
    Anthropic, chỉ nên dùng cho việc cá nhân tại máy.
 
+## Vòng 2: cải thiện và kết hợp (2026-12-14)
+
+Thay đổi hạ tầng đo trước (áp dụng như nhau cho mọi hệ):
+- Model chấm đổi sang Sonnet: Haiku chấm sai nhiều câu đúng, nhiễu lớn hơn khoảng cách giữa các hệ.
+- Lời dặn model đọc: chỉ dùng "ngày hiện tại" trong câu hỏi (CLI tự chèn ngày thật), nối các đoạn
+  nói về cùng một thứ bằng chữ khác nhau, nội dung bên thứ ba không phải ý người dùng.
+
+Thêm **lean3**: lean + sự kiện làm chìa khoá trỏ về phiên gốc + tách câu hỏi thành nhiều truy vấn (1 lượt LLM khi đọc)
++ chấm lại bằng model xếp hạng đa ngôn ngữ chạy tại máy (`bge-reranker-v2-m3` int8).
+Thêm **bộ tiếng Việt khó** (`scenarios_vi_hard.py`): một người dùng, ~100 phiên chung cho 20 câu; tên dự án gần giống,
+giá trị đổi 2–3 lần, quy tắc có ngoại lệ, tính ngày, chèn lệnh từ README và issue, câu không có đáp án.
+
+| Bộ | Mức trần | lean | lean2 | lean3 | Hindsight |
+| --- | --- | --- | --- | --- | --- |
+| LongMemEval khó, 30 câu | 97% | 80% | **90%** | 83% | — |
+| ... bỏ 5 câu sở thích (25 câu) | 24/25 | 20/25 | **23/25** | **23/25** | — |
+| ... cùng 12 câu với Hindsight | 11/12 | 11/12 | 11/12 | 9/12 | 9/12 |
+| Tiếng Việt khó, 20 câu | 100% | 95% | 95% | **100%** | **100%** |
+
+Thử tắt từng phần của lean3 trên bộ khó: đủ cả 83%, bỏ tách truy vấn 87%, bỏ xếp hạng lại 87%, **bỏ sự kiện 77%**.
+
+Rút ra vòng 2:
+1. **Cách đưa trí nhớ cho model đọc là đòn bẩy lớn nhất**: cùng ngữ cảnh, sửa lời dặn đưa lean từ 60% lên 80%
+   và mức trần từ 80% lên 97%.
+2. **Sự kiện rút từ phiên có ích thật** (+3 đến +4 câu trên 30), nhất là câu về thông tin thay đổi và tổng hợp nhiều phiên.
+3. Tách truy vấn và xếp hạng lại **chưa chứng minh được** lợi ích ở mẫu này (chênh 1 câu, trong vùng nhiễu),
+   lại tốn thêm một lượt LLM và ~15 giây CPU mỗi lần đọc. Chưa đưa vào v1.
+4. Sau khi đã tìm đúng, các câu còn sai chủ yếu do đề mơ hồ hoặc model đọc suy luận chưa tới.
+5. Bộ tiếng Việt khó vẫn gần bão hoà; cần bộ lớn hơn, lấy từ lịch sử làm việc thật, để phân biệt tiếp.
+
+Ghi chú tốc độ: lean2/lean3 trong bài đo tạo chỉ mục sự kiện lúc đọc nên đo ra hàng chục giây;
+trong sản phẩm chỉ mục lưu sẵn nên tìm vẫn ở mức mili giây.
+
 ## Chưa làm
 
 - Supermemory (cần API LLM hoặc Ollama).
