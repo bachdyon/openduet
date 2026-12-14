@@ -17,22 +17,27 @@ chạy tại máy người dùng.
 - **App riêng, chỉ có chat kiểu Duet**: một luồng chat duy nhất, tin có nút (Duyệt / Từ chối / Xem),
   thông báo đẩy. Không mang giao diện thread, diff, terminal của T3 lên app.
 - **Không dùng Telegram** hay kênh chat bên ngoài nào.
-- **Relay riêng của openduet** cho kết nối từ xa và thông báo đẩy. Người dùng không cần cài Tailscale.
+- **Ba ràng buộc**: người dùng cài ít nhất, dùng tiện, **người làm openduet không tốn tiền** (không vận hành máy chủ).
+- Vì vậy: app là **PWA** (web cài lên màn hình chính), **không có relay riêng**. Kết nối thẳng (LAN/P2P),
+  dự phòng qua **relay Nostr công cộng**; push gửi **thẳng từ máy người dùng** bằng Web Push.
 
 ## Thành phần
 
 ```
-App openduet (iOS / Android / web)
-   │  ghép nối bằng QR, khoá riêng theo thiết bị
-   ▼
-Relay openduet (Cloudflare Worker)  ── gửi push ──▶ FCM / APNs
-   │  chỉ môi giới: ghép nối, cấp tunnel, đẩy thông báo; dữ liệu không đi qua
-   ▼
-Máy người dùng: openduet server (fork từ server T3) + cloudflared tunnel
+PWA openduet (mở link, "Thêm vào màn hình chính"; host tĩnh miễn phí)
+   │  ghép nối bằng QR: khoá công khai của máy + khoá chia sẻ cho phiên
+   │
+   ├─ 1. Cùng Wi-Fi / Tailscale ──── WebRTC thẳng ─────────────┐
+   ├─ 2. Khác mạng ──── WebRTC P2P (STUN công cộng miễn phí) ──┤
+   └─ 3. P2P thất bại ── tin mã hoá đầu cuối qua relay Nostr ───┤
+                                                                ▼
+Máy người dùng: openduet server (fork từ server T3)
    ├─ Conductor (thread điều phối)
-   ├─ Heartbeat (phần chủ động)
+   ├─ Heartbeat (phần chủ động) ── Web Push (VAPID của chính máy) ──▶ dịch vụ push của trình duyệt
    └─ Claude Code · Codex · Gemini · OpenCode · ACP (mỗi việc một worktree)
 ```
+
+Người dùng chỉ cài **một thứ**: `openduet` trên máy tính (một lệnh). Trên điện thoại chỉ mở link và quét QR.
 
 ## Quan hệ với T3 Code
 
@@ -41,7 +46,8 @@ Máy người dùng: openduet server (fork từ server T3) + cloudflared tunnel
   ít xung đột. Ghi mọi chỗ buộc phải sửa file upstream vào `docs/openduet/UPSTREAM-PATCHES.md`.
 - **App**: viết mới (`apps/duet`), không merge từ app mobile của T3. Dùng lại `packages/contracts`
   và `packages/client-runtime` (kết nối, thử lại, xác thực) để nói chuyện với server.
-- **Relay**: viết mới (`infra/duet-relay`), dựa trên ý tưởng của `infra/relay` của T3 nhưng nhỏ hơn nhiều.
+- **Kết nối**: viết mới (`packages/duet-link`): WebRTC data channel + báo hiệu và dự phòng qua Nostr,
+  mã hoá đầu cuối. Không dùng `infra/relay` hay cloudflared của T3.
 - **Đổi thương hiệu trước khi phát hành** (bắt buộc theo `TRADEMARK.md`): bỏ tên T3 Code, logo, icon,
   domain `t3.codes`; ghi rõ "unofficial fork based on the T3 Code source code, not affiliated with T3 Tools".
 
@@ -62,24 +68,40 @@ Máy người dùng: openduet server (fork từ server T3) + cloudflared tunnel
 
 ## Những gì openduet thêm
 
-### 1. App chat
+### 1. App chat (PWA)
 
 - Một màn chính: luồng chat với thư ký. Gõ chữ hoặc nói.
 - Tin của thư ký có thể kèm: nút hành động, thẻ tiến độ (cập nhật tại chỗ), tóm tắt diff, ảnh chụp.
 - "Xem chi tiết" mở trang chỉ đọc (log, diff) thay vì giao diện đầy đủ của T3.
 - Màn phụ: danh sách máy đã ghép nối, cài đặt (giờ yên lặng, agent mặc định, mức chủ động).
-- Công nghệ: Expo / React Native như app T3 để dùng lại `client-runtime`; bản web dùng chung code nếu được.
+- **PWA thay vì app store**: không tốn 99 USD/năm của Apple, không chờ duyệt, cập nhật tức thì.
+  Host tĩnh trên Cloudflare Pages hoặc GitHub Pages (miễn phí). Máy chủ cũng tự phục vụ bản PWA
+  trong LAN để chạy được khi không có Internet.
+- Push trên iPhone chỉ chạy khi PWA đã được thêm vào màn hình chính (iOS 16.4+): màn chào phải hướng dẫn bước này.
+- App gốc (iOS/Android) để sau, chỉ khi PWA thật sự không đủ.
 
-### 2. Relay
+### 2. Kết nối không cần máy chủ riêng
 
-- **Ghép nối**: server in QR (`openduet pair`); app quét, tạo khoá riêng trên thiết bị, đăng ký với server.
-  Không có tài khoản, không cần dịch vụ đăng nhập.
-- **Tunnel**: relay cấp hostname và token cloudflared cho mỗi máy. App nói chuyện thẳng với máy qua
-  tunnel; relay không nằm trên đường dữ liệu.
-- **Push**: server báo relay "thiết bị X có tin" (nội dung tối thiểu hoặc đã mã hoá); relay gửi qua FCM/APNs.
-- Ai cũng tự dựng relay được (mã nguồn mở); app cho đổi địa chỉ relay.
-- Chi phí dự kiến: tên miền ~10–15 USD/năm, Workers miễn phí ở quy mô nhỏ (~5 USD/tháng khi lớn),
-  Tunnel/FCM/APNs miễn phí, Apple Developer 99 USD/năm nếu lên App Store.
+- **Ghép nối**: `openduet pair` in QR chứa khoá công khai của máy, khoá chia sẻ một lần và danh sách relay Nostr.
+  PWA quét, tạo khoá riêng (lưu trong IndexedDB), gửi khoá công khai của mình cho máy. Không có tài khoản.
+- **Báo hiệu WebRTC**: trao đổi offer/answer/ICE dưới dạng tin Nostr mã hoá giữa hai khoá đã ghép nối.
+- **Kênh dữ liệu**: WebRTC data channel (máy tính dùng thư viện WebRTC cho Node). Cùng LAN hoặc Tailscale thì
+  ứng viên ICE nội bộ thắng và không ra Internet. Khác mạng thì đục NAT qua STUN công cộng.
+- **Dự phòng**: khi P2P thất bại (thường do mạng di động / NAT đối xứng), tin chat đi qua relay Nostr, mã hoá
+  đầu cuối (relay không đọc được). Chat là tin nhỏ nên hợp với cách này; nội dung lớn (diff, ảnh) chỉ tải khi có P2P
+  hoặc gửi bản rút gọn.
+- **Không dùng TURN** (tốn băng thông). Nếu đo thấy tỷ lệ P2P thất bại cao và Nostr không đủ, xem lại.
+- Dùng nhiều relay Nostr cùng lúc; người dùng thêm relay của riêng mình được.
+- **Push**: máy người dùng tự tạo khoá VAPID và gửi Web Push thẳng tới dịch vụ push của trình duyệt
+  (miễn phí, không qua máy chủ openduet). Nội dung push mã hoá theo chuẩn Web Push.
+- **Chi phí của người làm openduet: 0**, trừ tên miền nếu muốn (~10–15 USD/năm, không bắt buộc).
+
+### Rủi ro của hướng này
+
+- Relay Nostr công cộng do người khác vận hành: có thể chậm, mất tin, giới hạn tần suất. Cần gửi lặp
+  qua nhiều relay, có số thứ tự và xác nhận đã nhận.
+- Push iOS qua PWA kém ổn định hơn app gốc.
+- Máy tính phải bật và chạy openduet thì mới có trả lời và push (như mọi giải pháp chạy tại máy).
 
 ### 3. Conductor (thread điều phối)
 
@@ -114,9 +136,9 @@ của các thread và lịch sử sự kiện.
 
 ## Những gì tắt hoặc bỏ
 
-- T3 Connect, T3 Chat link, relay của T3, push của T3: thay bằng relay openduet.
+- T3 Connect, T3 Chat link, relay của T3, push của T3, cloudflared: bỏ, thay bằng kết nối ở mục 2.
 - App web/desktop/mobile của T3: không phát hành trong openduet (có thể giữ trong repo để merge, tắt khỏi build).
-- Telemetry, update server, trang marketing của T3: tắt hoặc trỏ về hạ tầng openduet.
+- Telemetry, update server, trang marketing của T3: tắt (openduet không có máy chủ riêng).
 
 ## Điều khoản gói đăng ký
 
@@ -134,11 +156,11 @@ Nhắn "làm X trong repo Y" → tạo việc → thẻ tiến độ → tin xon
 
 **Bước 2: chủ động.** Heartbeat, phát hiện kẹt, bản tin sáng/tối, giờ yên lặng, gộp tin.
 
-**Bước 3: relay + app điện thoại.** Ghép nối QR, tunnel, push FCM (Android trước), rồi APNs.
+**Bước 3: dùng từ xa.** Ghép nối QR, WebRTC P2P, dự phòng Nostr, Web Push. Thử trên Android và iPhone.
 
 **Bước 4: nhiều agent.** Chọn agent theo việc và hạn mức; tự chuyển khi một gói sắp hết.
 
-**Bước 5: phát hành.** Đổi thương hiệu, cài một lệnh, README, lên store.
+**Bước 5: phát hành.** Đổi thương hiệu, cài một lệnh, README, host PWA.
 
 ## Câu hỏi mở
 
