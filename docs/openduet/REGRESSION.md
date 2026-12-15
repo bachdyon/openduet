@@ -1,0 +1,38 @@
+# Rà lỗi app chat (`/duet`)
+
+Chạy trước khi coi một thay đổi ở `apps/duet` hoặc `apps/server/src/duet` là xong. Phần tự động:
+
+```bash
+vp test run apps/duet/src/timeline.test.ts
+```
+
+Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×860), trên dữ liệu dev. Mỗi dòng là một lỗi
+đã gặp hoặc dễ gặp.
+
+## Kênh
+
+- Danh sách kênh chỉ có Mọi thứ và kênh người dùng tạo; không có kênh tự sinh theo dự án.
+- Dòng dưới tên kênh ("N việc đang làm", việc gần nhất) chỉ tính việc thư ký kênh đó giao.
+- Đổi kênh: chat, dòng "đang làm", nháp và tệp đính kèm đang chọn đều là của kênh mới.
+- Phiên trắng: không chạy lượt nào, không "Đang suy nghĩ…"; tin đầu không lộ `<openduet-brief>`.
+- Phiên "nhớ việc cũ": thư ký tóm tắt lại, sổ nhớ còn.
+
+## Chat
+
+- Enter xuống dòng, chỉ nút gửi mới gửi; nút ↻ giữ nháp của đúng kênh.
+- Tin vừa gửi hiện ngay, không lặp khi server trả về; không lộ `[Kênh …]`.
+- Đính kèm nhiều tệp: một hàng ô vuông; ảnh lỗi tự tải lại, rồi "Chạm để tải lại".
+- Nhấn giữ tin: Sao chép (chữ thuần, không kèm thẻ) và Chọn văn bản.
+- Thẻ phiên phụ đúng trạng thái; "Xem kết quả" cuộn tới báo cáo.
+
+## Phiên phụ
+
+- Mở từ chat hoặc tab Phiên; mạng lỗi thì báo và có Thử lại, không kẹt "Đang tải…".
+- Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
+- Tab Phiên: badge chỉ đếm phiên xong sau lần mở danh sách trước; "Gần đây" xếp theo lúc xong;
+  nhãn giờ đọc tự nhiên; xin quyền ghi bằng tiếng Việt.
+
+## Tab khác
+
+- Việc cần làm: đề xuất của kênh, việc đang chạy, ô thêm việc.
+- Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.
