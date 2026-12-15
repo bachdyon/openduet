@@ -194,15 +194,27 @@ export function buildChannels(
 // (conductorInstructions.ts asks for exactly that shape; older reports said "Việc cho bạn").
 const TODO_HEADER = /^[*_#\s]*(?:việc cho bạn|đề xuất)\s*:?[*_\s]*:?\s*$/i;
 const LIST_ITEM = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
+/** "**Đề xuất:** không có": the secretary saying nothing is left for the user. */
+const EMPTY_HEADER = /^[*_#\s]*đề xuất\s*:?[*_\s]*:?\s*(?:không có|không còn gì|trống)\W*$/i;
 
 /** Splits a report into the prose to show and the suggestion lines, shown as a checklist. */
 export function splitReport(text: string): {
   readonly body: string;
   readonly todos: ReadonlyArray<string>;
+  /** The reply states the whole current list, possibly empty; without it the list stands. */
+  readonly declared: boolean;
 } {
   const lines = text.split("\n");
+  const empty = lines.findIndex((line) => EMPTY_HEADER.test(line));
+  if (empty >= 0) {
+    const body = lines
+      .filter((_, index) => index !== empty)
+      .join("\n")
+      .trim();
+    return { body, todos: [], declared: true };
+  }
   const start = lines.findIndex((line) => TODO_HEADER.test(line));
-  if (start < 0) return { body: text, todos: [] };
+  if (start < 0) return { body: text, todos: [], declared: false };
   const todos: Array<string> = [];
   let end = start + 1;
   for (; end < lines.length; end += 1) {
@@ -212,12 +224,10 @@ export function splitReport(text: string): {
     if (item === undefined) break;
     todos.push(item.replace(/\*\*|`/g, "").trim());
   }
-  if (todos.length === 0) return { body: text, todos: [] };
+  if (todos.length === 0) return { body: text, todos: [], declared: false };
   const body = [...lines.slice(0, start), ...lines.slice(end)].join("\n").trim();
-  return { body, todos };
+  return { body, todos, declared: true };
 }
-
-export const reportTodos = (text: string) => splitReport(text).todos;
 
 export interface Todo {
   /** Stable across reloads: the report's message id and the line's position in it. */
@@ -262,8 +272,8 @@ export function buildTodos(
   tasks: ReadonlyArray<DuetTask>,
 ): {
   /**
-   * The current to-dos: each sub-session's latest report replaces what its earlier ones listed, and
-   * anything the user wrote afterwards makes every earlier list moot.
+   * The current to-dos: the secretary restates the channel's whole list in its replies, so the
+   * latest reply that states one is it. A reply without a list leaves it as it was.
    */
   readonly todos: ReadonlyArray<Todo>;
   /** Sub-sessions the secretary has reported on, so their raw failure needs no second row. */
@@ -272,36 +282,28 @@ export function buildTodos(
   readonly summaries: ReadonlyMap<string, string>;
 } {
   const at = new Map(messages.map((message) => [message.id, message.at]));
-  const latest = new Map<string, ReadonlyArray<Todo>>();
+  let current: ReadonlyArray<Todo> = [];
   const reported = new Set<string>();
   const summaries = new Map<string, string>();
   for (const item of buildTimeline(messages, tasks)) {
     if (item.kind !== "assistant") continue;
-    const lines = reportTodos(item.text);
-    // A report on a sub-session is its whole current list, even when empty; ordinary chat
-    // replies only count when they carry a list.
-    const scope = item.task?.threadId ?? "chat";
+    const report = splitReport(item.text);
     if (item.task !== null) {
       reported.add(item.task.threadId);
-      summaries.set(item.task.threadId, firstSentence(splitReport(item.text).body));
-    } else if (lines.length === 0) continue;
-    latest.set(
-      scope,
-      lines.map((text) => ({
-        id: todoId(scope, text),
-        text,
-        task: item.task,
-        at: at.get(item.id) ?? 0,
-        context: lastParagraph(splitReport(item.text).body),
-      })),
-    );
+      summaries.set(item.task.threadId, firstSentence(report.body));
+    }
+    if (!report.declared) continue;
+    const scope = item.task?.threadId ?? "chat";
+    current = report.todos.map((text) => ({
+      id: todoId(scope, text),
+      text,
+      task: item.task,
+      at: at.get(item.id) ?? 0,
+      context: lastParagraph(report.body),
+    }));
   }
-  const lastUserAt = messages.findLast((message) => message.authored)?.at ?? 0;
   return {
-    todos: [...latest.values()]
-      .filter((list) => (list[0]?.at ?? 0) > lastUserAt)
-      .toSorted((a, b) => (b[0]?.at ?? 0) - (a[0]?.at ?? 0))
-      .flat(),
+    todos: current,
     reported,
     summaries,
   };
