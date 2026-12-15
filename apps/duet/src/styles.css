@@ -1617,3 +1617,9 @@ code {
 .thinking.offline {
   color: var(--amber);
 }
+.rt-link {
+  color: var(--sky);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}

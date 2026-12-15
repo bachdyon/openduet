@@ -1,18 +1,31 @@
 // A small reader for the markdown agents write: paragraphs, headings, lists, tables, quotes, code
 // blocks, `code` and **bold**.
-// Links point at T3 threads the phone cannot open, so only their label is kept.
+// Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
-const INLINE = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+const INLINE =
+  /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
+const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
+
+const link = (key: number, href: string, label: string) => (
+  <a key={key} className="rt-link" href={href} target="_blank" rel="noreferrer">
+    {label}
+  </a>
+);
 
 function inline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let offset = 0;
-  for (const part of text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1").split(INLINE)) {
+  for (const part of text.replace(/\[([^\]]+)\]\((?!https?:\/\/)[^)\s]+\)/g, "$1").split(INLINE)) {
     const at = offset;
     offset += part.length;
     if (part === "") continue;
-    if (part.startsWith("`") && part.endsWith("`")) {
+    const md = MD_LINK.exec(part);
+    if (md !== null) {
+      nodes.push(link(at, md[2]!, md[1]!));
+    } else if (/^https?:\/\//.test(part)) {
+      nodes.push(link(at, part, part));
+    } else if (part.startsWith("`") && part.endsWith("`")) {
       nodes.push(<code key={at}>{part.slice(1, -1)}</code>);
     } else if (part.startsWith("**") && part.endsWith("**")) {
       nodes.push(<b key={at}>{inline(part.slice(2, -2))}</b>);
