@@ -76,6 +76,8 @@ export function buildTimeline(
   let launchCursor = launchedAt.findIndex((entry) => entry.at >= firstAt);
   if (launchCursor < 0) launchCursor = launchedAt.length;
   const pendingLaunches: Array<DuetTask> = [];
+  // The user wrote and has had no reply yet.
+  let userWaiting = false;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     while (launchCursor < launchedAt.length && launchedAt[launchCursor]!.at <= message.at) {
@@ -85,6 +87,7 @@ export function buildTimeline(
     if (message.role === "user") {
       if (message.authored) {
         about = null;
+        userWaiting = true;
         replyingToChannel = CHANNEL_PREFIX.exec(message.text)?.[1] ?? null;
         all.push({
           kind: "user",
@@ -101,11 +104,15 @@ export function buildTimeline(
     // A reply shows, with the sessions it launched, once it has text.
     if (message.text.trim() === "") continue;
     const launched = pendingLaunches.splice(0);
+    // A report that lands while the user waits is often answered after them: the reply that
+    // launches the user's work answers the user, and the report is the next one.
+    const answersUser = userWaiting && launched.length > 0;
+    userWaiting = false;
     all.push({
       kind: "assistant",
       id: message.id,
       text: message.text,
-      task: about,
+      task: answersUser ? null : about,
       launched,
       channelTitle: replyingToChannel,
     });
