@@ -1433,6 +1433,8 @@ code {
 .composer-tools {
   display: flex;
   justify-content: flex-end;
+  /* The composer's right padding, so this sits right above Send. */
+  padding-right: 6px;
   margin-bottom: 14px;
   pointer-events: none;
 }
