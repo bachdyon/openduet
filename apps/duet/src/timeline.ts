@@ -243,7 +243,10 @@ export function buildTodos(
   messages: ReadonlyArray<MainMessage>,
   tasks: ReadonlyArray<DuetTask>,
 ): {
-  /** The current to-dos: each sub-session's latest report replaces what its earlier ones listed. */
+  /**
+   * The current to-dos: each sub-session's latest report replaces what its earlier ones listed, and
+   * anything the user wrote afterwards makes every earlier list moot.
+   */
   readonly todos: ReadonlyArray<Todo>;
   /** Sub-sessions the secretary has reported on, so their raw failure needs no second row. */
   readonly reported: ReadonlySet<string>;
@@ -274,8 +277,12 @@ export function buildTodos(
       })),
     );
   }
+  const lastUserAt = messages.findLast((message) => message.authored)?.at ?? 0;
   return {
-    todos: [...latest.values()].toSorted((a, b) => (b[0]?.at ?? 0) - (a[0]?.at ?? 0)).flat(),
+    todos: [...latest.values()]
+      .filter((list) => (list[0]?.at ?? 0) > lastUserAt)
+      .toSorted((a, b) => (b[0]?.at ?? 0) - (a[0]?.at ?? 0))
+      .flat(),
     reported,
     summaries,
   };
