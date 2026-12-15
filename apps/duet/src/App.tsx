@@ -1203,6 +1203,11 @@ function Question(props: {
   );
 }
 
+/** The system resuming a cut-off turn: T3 after a server restart, or openduet's heartbeat. */
+const isResume = (message: DuetTaskMessage) =>
+  message.fromAgent &&
+  (message.id.includes("restart-continuation") || message.id.startsWith("openduet:continue:"));
+
 const DRAFT_KEY = "openduet.draft:";
 /** The answer to a prompt's other questions when the user wrote one reply instead of choosing. */
 const UNANSWERED = "Chưa chọn";
@@ -1893,7 +1898,20 @@ function SessionSheet(props: {
     };
   }, [task.threadId, live]);
 
-  const [brief, ...rest] = messages ?? [];
+  const [brief, ...all] = messages ?? [];
+  // A turn cut off (by a server restart, mostly) is resumed by the system, not the secretary:
+  // a run of those shows as one line saying how often.
+  const rest: Array<DuetTaskMessage & { readonly resumes?: number }> = [];
+  for (const message of all) {
+    if (message.role === "user" && isResume(message)) {
+      const last = rest.at(-1);
+      if (last?.resumes !== undefined)
+        rest[rest.length - 1] = { ...last, resumes: last.resumes + 1 };
+      else rest.push({ ...message, resumes: 1 });
+      continue;
+    }
+    rest.push(message);
+  }
   return (
     <section className="sheet session" aria-label={task.title}>
       <header className="detail-head">
@@ -1922,7 +1940,14 @@ function SessionSheet(props: {
         </>
       ) : null}
       {rest.map((message) =>
-        message.role === "assistant" ? (
+        message.resumes !== undefined ? (
+          <p key={message.id} className="origin">
+            <Icon name="refresh" size={15} />
+            {message.resumes === 1
+              ? "Lượt chạy bị ngắt, hệ thống tự chạy tiếp"
+              : `Lượt chạy bị ngắt ${message.resumes} lần, hệ thống tự chạy tiếp`}
+          </p>
+        ) : message.role === "assistant" ? (
           <div key={message.id} className="ai">
             <RichText text={message.text} />
           </div>
