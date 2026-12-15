@@ -190,12 +190,12 @@ export function buildChannels(
   ];
 }
 
-// The secretary ends a report with a "**Việc cho bạn:**" list when the user has something to do
-// (conductorInstructions.ts asks for exactly that shape).
-const TODO_HEADER = /^[*_#\s]*việc cho bạn\s*:?[*_\s]*:?\s*$/i;
+// The secretary ends a report with a "**Đề xuất:**" list of things the user can start right here
+// (conductorInstructions.ts asks for exactly that shape; older reports said "Việc cho bạn").
+const TODO_HEADER = /^[*_#\s]*(?:việc cho bạn|đề xuất)\s*:?[*_\s]*:?\s*$/i;
 const LIST_ITEM = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
 
-/** Splits a report into the prose to show and the "Việc cho bạn" lines, shown as a checklist. */
+/** Splits a report into the prose to show and the suggestion lines, shown as a checklist. */
 export function splitReport(text: string): {
   readonly body: string;
   readonly todos: ReadonlyArray<string>;

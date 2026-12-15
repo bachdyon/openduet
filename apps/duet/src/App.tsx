@@ -252,6 +252,14 @@ export function App() {
     }));
     void setTodoDone(id, done).catch(() => refreshChannels());
   };
+  const doTodo = (text: string) => {
+    if (connection === null) return;
+    goTab("chat");
+    void connection.send(
+      `${channel.id === MAIN_CHANNEL_ID ? "" : channelPrefix(channel)}Làm ngay việc này cùng mình: “${text}”. Đưa đủ nội dung cần xem lên đây rồi hỏi mình quyết, đừng bảo mình mở app hay phiên khác.`,
+      busy,
+    );
+  };
   const unread = tasks.filter((task) => isUnread(task, seen)).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
 
@@ -309,6 +317,7 @@ export function App() {
           currentTodos={new Set(todos.map((todo) => todo.id))}
           doneTodos={doneTodos}
           onToggleTodo={toggleTodo}
+          onDoTodo={doTodo}
         />
       ) : null}
       {tab === "todo" ? (
@@ -324,6 +333,7 @@ export function App() {
           tasks={tasks}
           onMenu={() => setDrawer(true)}
           onToggleTodo={toggleTodo}
+          onDoTodo={doTodo}
           onOpenTask={openSession}
           onOpenChat={() => goTab("chat")}
         />
@@ -596,6 +606,7 @@ function ChatView(props: {
   readonly currentTodos: ReadonlySet<string>;
   readonly doneTodos: ReadonlySet<string>;
   readonly onToggleTodo: (id: string) => void;
+  readonly onDoTodo: (text: string) => void;
 }) {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
@@ -622,8 +633,10 @@ function ChatView(props: {
   );
   const lastReply = props.messages.findLast((message) => message.role === "assistant");
   // Covers the gap between sending and the run starting, without waiting forever on a lost message.
+  // A secretary waiting on the user's choice is not thinking.
   const replying =
     props.status === "online" &&
+    props.questions.length === 0 &&
     (props.busy ||
       (lastUser !== undefined &&
         (lastReply === undefined || lastReply.at < lastUser.at) &&
@@ -703,6 +716,7 @@ function ChatView(props: {
                   current={props.currentTodos}
                   done={props.doneTodos}
                   onToggle={props.onToggleTodo}
+                  onDo={props.onDoTodo}
                 />
                 {item.launched.map((launched) => (
                   <button
@@ -951,12 +965,52 @@ function Composer(props: {
   );
 }
 
+// The circle marks a to-do done; the text starts it here, with the secretary bringing what it needs
+// into the chat, so doing it never means leaving openduet.
+function TodoItem(props: {
+  readonly text: string;
+  readonly done: boolean;
+  readonly onToggle: () => void;
+  readonly onDo: () => void;
+}) {
+  return (
+    <div className={`report-todo${props.done ? " done" : ""}`}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={props.done}
+        aria-label={props.done ? "Bỏ đánh dấu xong" : "Đánh dấu xong"}
+        className="todo-check"
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onToggle();
+        }}
+      >
+        {props.done ? <Icon name="check" size={13} /> : null}
+      </button>
+      <button
+        type="button"
+        className="todo-do"
+        disabled={props.done}
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onDo();
+        }}
+      >
+        <span className="grow">{props.text}</span>
+        {props.done ? null : <Icon name="chevron" size={15} />}
+      </button>
+    </div>
+  );
+}
+
 function ReportBody(props: {
   readonly text: string;
   readonly scope: string;
   readonly current: ReadonlySet<string>;
   readonly done: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
+  readonly onDo: (text: string) => void;
 }) {
   const report = splitReport(props.text);
   return (
@@ -964,7 +1018,7 @@ function ReportBody(props: {
       <RichText text={report.body} />
       {report.todos.length > 0 ? (
         <div className="report-todos">
-          <b>Việc cho bạn</b>
+          <b>Đề xuất · bấm để làm ngay</b>
           {report.todos.map((text) => {
             const id = todoId(props.scope, text);
             const done = props.done.has(id);
@@ -977,17 +1031,13 @@ function ReportBody(props: {
               );
             }
             return (
-              <button
+              <TodoItem
                 key={id}
-                type="button"
-                role="checkbox"
-                aria-checked={done}
-                className={`report-todo${done ? " done" : ""}`}
-                onClick={() => props.onToggle(id)}
-              >
-                <span className="todo-check">{done ? <Icon name="check" size={13} /> : null}</span>
-                <span>{text}</span>
-              </button>
+                text={text}
+                done={done}
+                onToggle={() => props.onToggle(id)}
+                onDo={() => props.onDo(text)}
+              />
             );
           })}
         </div>
@@ -1085,6 +1135,7 @@ function TodoView(props: {
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly onMenu: () => void;
   readonly onToggleTodo: (id: string) => void;
+  readonly onDoTodo: (text: string) => void;
   readonly onOpenTask: (threadId: string) => void;
   readonly onOpenChat: () => void;
 }) {
@@ -1152,20 +1203,13 @@ function TodoView(props: {
   const todoCard = (todos: ReadonlyArray<Todo>) => (
     <div className="work-card">
       {todos.map((todo) => (
-        <button
+        <TodoItem
           key={todo.id}
-          type="button"
-          role="checkbox"
-          aria-checked={false}
-          className="report-todo"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onToggleTodo(todo.id);
-          }}
-        >
-          <span className="todo-check" />
-          <span>{todo.text}</span>
-        </button>
+          text={todo.text}
+          done={false}
+          onToggle={() => props.onToggleTodo(todo.id)}
+          onDo={() => props.onDoTodo(todo.text)}
+        />
       ))}
     </div>
   );
@@ -1221,7 +1265,7 @@ function TodoView(props: {
             <StateMark state="need" />
             <span className="work-main">
               <span className="work-title">
-                <b>Thư ký nhắc bạn</b>
+                <b>Thư ký đề xuất</b>
               </span>
               <small className="work-sub">
                 <em className="state-need">Cần bạn</em> · {chatTodos[0]!.text}

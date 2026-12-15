@@ -1339,3 +1339,22 @@ code {
   font-size: 15px;
   color: var(--ink2);
 }
+
+.report-todo .todo-check {
+  cursor: pointer;
+}
+.todo-do {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.todo-do svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink3);
+}
