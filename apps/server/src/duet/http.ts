@@ -11,7 +11,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import { AddChannelInput, DuetChannels } from "./Channels.ts";
+import { SaveChannelInput, DuetChannels } from "./Channels.ts";
 import { DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
@@ -142,15 +142,15 @@ const channelsRoute = HttpRouter.add(
   ),
 );
 
-const addChannelRoute = HttpRouter.add(
+const saveChannelRoute = HttpRouter.add(
   "POST",
-  "/api/duet/channels/add",
+  "/api/duet/channels/save",
   authorized(
     AuthOrchestrationOperateScope,
     Effect.gen(function* () {
       const channels = yield* DuetChannels;
-      const input = yield* HttpServerRequest.schemaBodyJson(AddChannelInput);
-      const channel = yield* channels.add(input);
+      const input = yield* HttpServerRequest.schemaBodyJson(SaveChannelInput);
+      const channel = yield* channels.save(input);
       return channel === null ? notFound() : HttpServerResponse.jsonUnsafe({ channel });
     }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
   ),
@@ -174,7 +174,7 @@ const removeChannelRoute = HttpRouter.add(
 
 export const routes = Layer.mergeAll(
   channelsRoute,
-  addChannelRoute,
+  saveChannelRoute,
   removeChannelRoute,
   pushKeyRoute,
   subscribeRoute,

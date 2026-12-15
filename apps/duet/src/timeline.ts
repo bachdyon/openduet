@@ -30,14 +30,27 @@ export interface Channel {
   readonly id: string;
   /** Set for a project channel; `null` for the main channel and topic channels. */
   readonly projectId: string | null;
+  readonly projectTitle: string | null;
   readonly title: string;
+  /** An emoji the user picked, or "" for the default mark. */
+  readonly icon: string;
+  readonly purpose: string;
+  /** Titles the channel had before; their messages still belong to it. */
+  readonly aliases: ReadonlyArray<string>;
   readonly subtitle: string;
   readonly attention: number;
 }
 
-const CHANNEL_PREFIX = /^\[Kênh ([^\]]+)\] /;
+const CHANNEL_PREFIX = /^\[Kênh ([^\]·]+?)(?: · [^\]]*)?\] /;
 
-export const channelPrefix = (title: string) => `[Kênh ${title}] `;
+export const channelPrefix = (channel: Channel) => {
+  const parts = [channel.title];
+  if (channel.projectTitle !== null && channel.projectTitle !== channel.title) {
+    parts.push(`dự án ${channel.projectTitle}`);
+  }
+  if (channel.purpose !== "") parts.push(`mục đích: ${channel.purpose}`);
+  return `[Kênh ${parts.join(" · ")}] `;
+};
 
 export const stripChannelPrefix = (text: string) => text.replace(CHANNEL_PREFIX, "");
 
@@ -100,9 +113,10 @@ export function buildTimeline(
   // the launch reply, reports on them, and messages sent from inside the channel.
   const inChannel = (task: DuetTask | null) =>
     task !== null && task.projectId === channel.projectId;
+  const titles = new Set([channel.title, ...channel.aliases]);
   const keep = new Set<number>();
   all.forEach((item, index) => {
-    if (item.channelTitle === channel.title) keep.add(index);
+    if (item.channelTitle !== null && titles.has(item.channelTitle)) keep.add(index);
     if (item.kind !== "assistant") return;
     if (inChannel(item.task)) keep.add(index);
     if (item.launched.some(inChannel)) {
@@ -136,28 +150,42 @@ export function buildChannels(
     return `${list[0]!.title} · ${TASK_STATUS[list[0]!.status].toLowerCase()}`;
   };
 
+  const storedById = new Map(stored.channels.map((channel) => [channel.id, channel]));
+  const projectTitles = new Map(stored.projects.map((project) => [project.id, project.title]));
   const channels: Array<Channel & { readonly at: number }> = [];
   const seen = new Set<string>();
   for (const [projectId, list] of byProject) {
     if (stored.hiddenProjects.includes(projectId)) continue;
     const sorted = recent(list);
-    seen.add(projectId);
+    const id = `project:${projectId}`;
+    const saved = storedById.get(id);
+    seen.add(id);
     channels.push({
-      id: `project:${projectId}`,
+      id,
       projectId,
-      title: sorted[0]!.projectTitle,
+      projectTitle: sorted[0]!.projectTitle,
+      title: saved?.title ?? sorted[0]!.projectTitle,
+      icon: saved?.icon ?? "",
+      purpose: saved?.purpose ?? "",
+      aliases: saved?.aliases ?? [],
       subtitle: projectSubtitle(sorted),
       attention: approvals(sorted),
       at: Date.parse(sorted[0]!.createdAt),
     });
   }
   for (const channel of stored.channels) {
-    if (channel.projectId !== null && seen.has(channel.projectId)) continue;
+    if (seen.has(channel.id)) continue;
+    const projectTitle =
+      channel.projectId === null ? null : (projectTitles.get(channel.projectId) ?? null);
     channels.push({
-      id: channel.id,
-      projectId: channel.projectId,
-      title: channel.title,
-      subtitle: channel.projectId === null ? "Chủ đề" : projectSubtitle([]),
+      ...channel,
+      projectTitle,
+      subtitle:
+        channel.purpose !== ""
+          ? channel.purpose
+          : channel.projectId === null
+            ? "Chủ đề"
+            : projectSubtitle([]),
       attention: 0,
       at: Date.parse(channel.createdAt),
     });
@@ -166,7 +194,11 @@ export function buildChannels(
     {
       id: MAIN_CHANNEL_ID,
       projectId: null,
+      projectTitle: null,
       title: "Mọi thứ",
+      icon: "",
+      purpose: "",
+      aliases: [],
       subtitle: "Kênh chính · thư ký của bạn",
       attention: approvals(tasks) + mainQuestions,
     },

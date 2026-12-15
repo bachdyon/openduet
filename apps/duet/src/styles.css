@@ -948,50 +948,116 @@ code {
 .new-channel .tile {
   color: var(--ink2);
 }
-.field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 10px 10px 14px;
+
+.tile.emoji {
+  font-size: 19px;
+  line-height: 1;
 }
-.field input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font: inherit;
-  font-size: 16px;
+.dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: start center;
+  overflow-y: auto;
+  padding: max(56px, env(safe-area-inset-top)) 18px 40px;
+  background: rgb(31 30 28 / 0.42);
+}
+.dialog {
+  width: 100%;
+  max-width: 420px;
+  display: grid;
+  gap: 16px;
+  padding: 26px 22px 20px;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 18px 60px rgb(0 0 0 / 0.18);
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
   color: var(--ink);
 }
-.field input::placeholder {
+.icon-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.icon-big {
+  font-size: 40px;
+  line-height: 1;
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.icon-grid button {
+  aspect-ratio: 1;
+  border-radius: 12px;
+  font-size: 21px;
+}
+.icon-grid button.on {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--ink3);
+}
+.dialog label {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.dialog input,
+.dialog textarea,
+.dialog select {
+  width: 100%;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 13px 15px;
+  background: var(--card);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink);
+  outline: none;
+}
+.dialog textarea {
+  resize: none;
+}
+.dialog select {
+  appearance: none;
+  padding-right: 40px;
+  background: var(--card)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b665e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 15px center;
+}
+.dialog input:focus,
+.dialog textarea:focus,
+.dialog select:focus {
+  border-color: var(--ink2);
+}
+.dialog input::placeholder,
+.dialog textarea::placeholder {
   color: var(--ink3);
 }
-.sheet-note {
-  margin: 8px 22px 0;
-}
-.channel-card {
+.dialog-actions {
   display: grid;
-  justify-items: center;
-  gap: 6px;
-  text-align: center;
-  padding: 18px 24px 22px;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 4px;
 }
-.channel-card b {
-  font-size: 20px;
-  font-weight: 600;
+.dialog-actions .btn {
+  height: 50px;
+  border-radius: 999px;
+  font-size: 16px;
 }
-.channel-card small {
-  font-size: 13.5px;
-  color: var(--ink2);
-}
-.row.danger b {
+.dialog-remove {
+  justify-self: center;
+  padding: 6px 10px;
+  font-size: 14.5px;
+  font-weight: 500;
   color: var(--bad);
-}
-.row:disabled {
-  opacity: 0.6;
-}
-.sheet > .list {
-  margin-left: max(14px, calc(50% - 206px));
-  margin-right: max(14px, calc(50% - 206px));
 }

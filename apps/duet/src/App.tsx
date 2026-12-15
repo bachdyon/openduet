@@ -7,7 +7,7 @@ import * as DateTime from "effect/DateTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  addChannel,
+  type ChannelInput,
   type ChannelState,
   currentPushState,
   type DuetProvider,
@@ -20,6 +20,7 @@ import {
   fetchTasks,
   type PushState,
   removeChannel,
+  saveChannel,
 } from "./api.ts";
 import {
   type ConnectionStatus,
@@ -87,7 +88,7 @@ export function App() {
     hiddenProjects: [],
     projects: [],
   });
-  const [channelSheet, setChannelSheet] = useState<"new" | "info" | null>(null);
+  const [channelSheet, setChannelSheet] = useState<"new" | "edit" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -214,7 +215,7 @@ export function App() {
           status={status}
           busy={busy}
           onMenu={() => setDrawer(true)}
-          onChannelInfo={() => setChannelSheet("info")}
+          onChannelInfo={() => setChannelSheet("edit")}
           onOpenTask={openSession}
           onDecide={decide}
         />
@@ -256,25 +257,19 @@ export function App() {
           }}
         />
       ) : null}
-      {channelSheet === "new" ? (
-        <NewChannelSheet
-          stored={stored}
-          channels={channels}
+      {channelSheet !== null ? (
+        <ChannelDialog
+          channel={channelSheet === "edit" && channel.id !== MAIN_CHANNEL_ID ? channel : null}
+          projects={stored.projects}
           onClose={() => setChannelSheet(null)}
-          onCreate={(input) =>
-            addChannel(input).then((created) => {
+          onSave={(input) =>
+            saveChannel(input).then((saved) => {
               void refreshChannels();
-              setChannelKey(created.id);
+              setChannelKey(saved.id);
               setChannelSheet(null);
               goTab("chat");
             })
           }
-        />
-      ) : null}
-      {channelSheet === "info" && channel.id !== MAIN_CHANNEL_ID ? (
-        <ChannelInfoSheet
-          channel={channel}
-          onClose={() => setChannelSheet(null)}
           onRemove={() =>
             removeChannel(channel.id, channel.projectId).then(() => {
               void refreshChannels();
@@ -308,9 +303,7 @@ export function App() {
                 connection === null
                   ? Promise.reject(new Error("Chưa kết nối"))
                   : connection.send(
-                      channel.id === MAIN_CHANNEL_ID
-                        ? text
-                        : `${channelPrefix(channel.title)}${text}`,
+                      channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`,
                       busy,
                     )
               }
@@ -411,6 +404,11 @@ function ChannelIcon(props: { readonly channel: Channel }) {
       <span className="tile big tone-clay">
         <Icon name="layers" />
       </span>
+    );
+  }
+  if (props.channel.icon !== "") {
+    return (
+      <span className={`tile emoji tone-${toneOf(props.channel.id)}`}>{props.channel.icon}</span>
     );
   }
   return (
@@ -1167,136 +1165,146 @@ function SessionSheet(props: {
   );
 }
 
-function NewChannelSheet(props: {
-  readonly stored: ChannelState;
-  readonly channels: ReadonlyArray<Channel>;
-  readonly onClose: () => void;
-  readonly onCreate: (
-    input: { readonly projectId: string } | { readonly title: string },
-  ) => Promise<void>;
-}) {
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const taken = new Set(props.channels.map((channel) => channel.projectId));
-  const projects = props.stored.projects.filter((project) => !taken.has(project.id));
-  const create = (input: { readonly projectId: string } | { readonly title: string }) => {
-    setBusy(true);
-    setError(null);
-    props.onCreate(input).catch((cause: unknown) => {
-      setBusy(false);
-      setError(cause instanceof Error ? cause.message : "Không tạo được kênh");
-    });
-  };
-  return (
-    <section className="sheet" aria-label="Kênh mới">
-      <div className="grab" />
-      <header className="sheet-head">
-        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
-        <b>Kênh mới</b>
-        <span className="icon-btn" />
-      </header>
-      <h2>Chủ đề</h2>
-      <form
-        className="list field"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (title.trim() !== "") create({ title });
-        }}
-      >
-        <span className="tile tone-violet">
-          <Icon name="hash" size={18} />
-        </span>
-        <input
-          value={title}
-          placeholder="Ví dụ: ra mắt bản 0.3"
-          maxLength={60}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <button type="submit" className="btn small primary" disabled={busy || title.trim() === ""}>
-          Tạo
-        </button>
-      </form>
-      <p className="note sheet-note">
-        Kênh chủ đề gom các tin bạn nhắn trong đó, để thư ký biết bạn đang nói về việc gì.
-      </p>
-      {error ? <p className="note error sheet-note">{error}</p> : null}
-      <h2>Dự án trên máy</h2>
-      <div className="list">
-        {projects.length === 0 ? <p className="row muted">Mọi dự án đã có kênh.</p> : null}
-        {projects.map((project) => (
-          <button
-            key={project.id}
-            type="button"
-            className="row"
-            disabled={busy}
-            onClick={() => create({ projectId: project.id })}
-          >
-            <span className={`tile tone-${toneOf(`project:${project.id}`)}`}>
-              <Icon name="folder" size={18} />
-            </span>
-            <span className="grow">
-              <b className="ellipsis">{project.title}</b>
-              <small>Thêm thành kênh</small>
-            </span>
-            <Icon name="plus" size={18} />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
+const CHANNEL_ICONS = [
+  "📋",
+  "✅",
+  "🚀",
+  "🐛",
+  "💡",
+  "📈",
+  "🎨",
+  "🛒",
+  "📦",
+  "🔧",
+  "📝",
+  "💬",
+  "🏠",
+  "🎯",
+  "📚",
+  "⚡",
+] as const;
 
-function ChannelInfoSheet(props: {
-  readonly channel: Channel;
+function ChannelDialog(props: {
+  /** `null` creates a channel. */
+  readonly channel: Channel | null;
+  readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
   readonly onClose: () => void;
+  readonly onSave: (input: ChannelInput) => Promise<void>;
   readonly onRemove: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
   const { channel } = props;
+  const [title, setTitle] = useState(channel?.title ?? "");
+  const [icon, setIcon] = useState(channel?.icon || "📋");
+  const [purpose, setPurpose] = useState(channel?.purpose ?? "");
+  const [projectId, setProjectId] = useState(channel?.projectId ?? "");
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    action().catch((cause: unknown) => {
+      setBusy(false);
+      setError(cause instanceof Error ? cause.message : "Không lưu được kênh");
+    });
+  };
+  const save = () =>
+    run(() =>
+      props.onSave({
+        ...(channel === null ? {} : { id: channel.id }),
+        title,
+        icon,
+        purpose,
+        projectId: projectId === "" ? null : projectId,
+      }),
+    );
   return (
-    <section className="sheet" aria-label={channel.title}>
-      <div className="grab" />
-      <header className="sheet-head">
-        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
-        <b>Kênh</b>
-        <span className="icon-btn" />
-      </header>
-      <div className="channel-card">
-        <ChannelIcon channel={channel} />
-        <b>{channel.title}</b>
-        <small>
-          {channel.projectId === null
-            ? "Kênh chủ đề"
-            : "Kênh dự án · báo cáo của các phiên phụ trong dự án này hiện ở đây"}
-        </small>
-      </div>
-      <div className="list">
-        <button
-          type="button"
-          className="row danger"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            props.onRemove().catch(() => setBusy(false));
-          }}
-        >
-          <span className="tile tone-rose">
-            <Icon name="trash" size={18} />
-          </span>
-          <span className="grow">
-            <b>Bỏ kênh này</b>
-            <small>
-              Tin nhắn vẫn còn trong Mọi thứ.
-              {channel.projectId === null ? "" : " Thêm lại được từ Kênh mới."}
-            </small>
-          </span>
-        </button>
-      </div>
-    </section>
+    <div className="dialog-scrim" onClick={props.onClose}>
+      <form
+        className="dialog"
+        role="dialog"
+        aria-label={channel === null ? "Kênh mới" : "Sửa kênh"}
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && title.trim() !== "") save();
+        }}
+      >
+        <h2>{channel === null ? "Kênh mới" : "Sửa kênh"}</h2>
+        <div className="icon-pick">
+          <span className="icon-big">{icon}</span>
+          <button type="button" className="btn small" onClick={() => setPicking(!picking)}>
+            Đổi biểu tượng
+          </button>
+        </div>
+        {picking ? (
+          <div className="icon-grid">
+            {CHANNEL_ICONS.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                className={choice === icon ? "on" : ""}
+                onClick={() => {
+                  setIcon(choice);
+                  setPicking(false);
+                }}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <label>
+          Tên
+          <input
+            value={title}
+            placeholder="Kế hoạch quý 4"
+            maxLength={60}
+            autoFocus={channel === null}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </label>
+        <label>
+          Mục đích
+          <textarea
+            value={purpose}
+            rows={3}
+            maxLength={400}
+            placeholder="Thư ký nên biết gì về kênh này?"
+            onChange={(event) => setPurpose(event.target.value)}
+          />
+        </label>
+        <label>
+          Dự án
+          <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            <option value="">Không gắn dự án</option>
+            {props.projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error ? <p className="note error">{error}</p> : null}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={props.onClose}>
+            Hủy
+          </button>
+          <button type="submit" className="btn primary" disabled={busy || title.trim() === ""}>
+            {channel === null ? "Tạo" : "Lưu"}
+          </button>
+        </div>
+        {channel !== null ? (
+          <button
+            type="button"
+            className="dialog-remove"
+            disabled={busy}
+            onClick={() => run(props.onRemove)}
+          >
+            Bỏ kênh này
+          </button>
+        ) : null}
+      </form>
+    </div>
   );
 }

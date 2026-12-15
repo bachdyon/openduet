@@ -63,7 +63,18 @@ export interface StoredChannel {
   readonly id: string;
   readonly projectId: string | null;
   readonly title: string;
+  readonly icon: string;
+  readonly purpose: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly createdAt: string;
+}
+
+export interface ChannelInput {
+  readonly id?: string;
+  readonly title: string;
+  readonly icon: string;
+  readonly purpose: string;
+  readonly projectId: string | null;
 }
 
 export interface ChannelState {
@@ -86,11 +97,9 @@ const postJson = (url: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-export async function addChannel(
-  input: { readonly projectId: string } | { readonly title: string },
-): Promise<StoredChannel> {
-  const response = await postJson("/api/duet/channels/add", input);
-  if (!response.ok) throw new Error("Không tạo được kênh");
+export async function saveChannel(input: ChannelInput): Promise<StoredChannel> {
+  const response = await postJson("/api/duet/channels/save", input);
+  if (!response.ok) throw new Error("Không lưu được kênh");
   return ((await response.json()) as { channel: StoredChannel }).channel;
 }
 

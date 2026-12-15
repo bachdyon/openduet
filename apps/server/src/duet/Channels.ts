@@ -2,6 +2,7 @@
 // runs there; this file only records the user's choices on top of that.
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -17,6 +18,12 @@ export const DuetChannel = Schema.Struct({
   /** `null` for a topic channel, which has no project behind it. */
   projectId: Schema.NullOr(Schema.String),
   title: Schema.String,
+  /** An emoji, or "" for the default mark. */
+  icon: Schema.String,
+  /** What the secretary should know about the channel; sent along with each message from it. */
+  purpose: Schema.String,
+  /** Earlier titles, so messages sent before a rename stay in the channel. */
+  aliases: Schema.Array(Schema.String),
   createdAt: Schema.String,
 });
 export type DuetChannel = typeof DuetChannel.Type;
@@ -31,10 +38,14 @@ type ChannelsState = typeof ChannelsJson.Type;
 const encodeState = Schema.encodeEffect(Schema.fromJsonString(ChannelsJson));
 const decodeState = Schema.decodeEffect(Schema.fromJsonString(ChannelsJson));
 
-export const AddChannelInput = Schema.Union([
-  Schema.Struct({ projectId: Schema.String.check(Schema.isNonEmpty()) }),
-  Schema.Struct({ title: Schema.String.check(Schema.isNonEmpty()) }),
-]);
+export const SaveChannelInput = Schema.Struct({
+  /** Omit to create; a project channel that only existed on its own is saved under `project:<id>`. */
+  id: Schema.optional(Schema.String),
+  title: Schema.String,
+  icon: Schema.String,
+  purpose: Schema.String,
+  projectId: Schema.NullOr(Schema.String),
+});
 
 export interface DuetProjectChoice {
   readonly id: string;
@@ -49,7 +60,7 @@ export class DuetChannels extends Context.Service<
       readonly hiddenProjects: ReadonlyArray<string>;
       readonly projects: ReadonlyArray<DuetProjectChoice>;
     }>;
-    readonly add: (input: typeof AddChannelInput.Type) => Effect.Effect<DuetChannel | null>;
+    readonly save: (input: typeof SaveChannelInput.Type) => Effect.Effect<DuetChannel | null>;
     readonly remove: (input: {
       readonly id: string;
       readonly projectId: string | null;
@@ -57,15 +68,20 @@ export class DuetChannels extends Context.Service<
   }
 >()("t3/duet/Channels/DuetChannels") {}
 
-// Topic names travel inside a `[Kênh …]` prefix, so brackets would end it early.
-const cleanTitle = (title: string) =>
-  title.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+// Titles and purposes travel inside a `[Kênh …]` prefix, so brackets would end it early.
+const clean = (text: string, max: number) =>
+  text
+    .replace(/[[\]·]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const projects = yield* ProjectService.ProjectService;
+  const random = yield* SecureRandom.SecureRandom;
 
   const dir = path.join(config.baseDir, "duet");
   yield* fileSystem.makeDirectory(dir, { recursive: true });
@@ -77,7 +93,7 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed((): ChannelsState => ({ channels: [], hiddenProjects: [] })),
   );
   const state = yield* Ref.make<ChannelsState>(loaded);
-  const save = Ref.get(state).pipe(
+  const persist = Ref.get(state).pipe(
     Effect.flatMap(encodeState),
     Effect.flatMap((text) => fileSystem.writeFileString(file, text)),
     Effect.catchCause((cause) => Effect.logWarning("saving openduet channels failed", { cause })),
@@ -97,28 +113,39 @@ const make = Effect.gen(function* () {
     return { ...current, projects: yield* projectChoices };
   });
 
-  const add = Effect.fn("DuetChannels.add")(function* (input: typeof AddChannelInput.Type) {
-    const now = DateTime.formatIso(yield* DateTime.now);
-    let channel: DuetChannel;
-    if ("projectId" in input) {
-      const project = (yield* projectChoices).find((choice) => choice.id === input.projectId);
-      if (project === undefined) return null;
-      channel = {
-        id: `project:${project.id}`,
-        projectId: project.id,
-        title: project.title,
-        createdAt: now,
-      };
-    } else {
-      const title = cleanTitle(input.title);
-      if (title === "") return null;
-      channel = { id: `topic:${title.toLowerCase()}`, projectId: null, title, createdAt: now };
+  const save = Effect.fn("DuetChannels.save")(function* (input: typeof SaveChannelInput.Type) {
+    const title = clean(input.title, 60);
+    if (title === "") return null;
+    if (input.projectId !== null) {
+      const known = (yield* projectChoices).some((choice) => choice.id === input.projectId);
+      if (!known) return null;
     }
-    yield* Ref.update(state, (current) => ({
-      channels: [...current.channels.filter((existing) => existing.id !== channel.id), channel],
-      hiddenProjects: current.hiddenProjects.filter((id) => id !== channel.projectId),
-    }));
-    yield* save;
+    const current = yield* Ref.get(state);
+    const existing = current.channels.find((channel) => channel.id === input.id);
+    const id =
+      existing?.id ??
+      (input.id !== undefined && input.id === `project:${input.projectId}`
+        ? input.id
+        : input.projectId !== null
+          ? `project:${input.projectId}`
+          : `topic:${yield* random.uuidV4()}`);
+    const channel: DuetChannel = {
+      id,
+      projectId: input.projectId,
+      title,
+      icon: [...input.icon.trim()].slice(0, 4).join(""),
+      purpose: clean(input.purpose, 400),
+      aliases:
+        existing === undefined
+          ? []
+          : [...new Set([...existing.aliases, existing.title])].filter((alias) => alias !== title),
+      createdAt: existing?.createdAt ?? DateTime.formatIso(yield* DateTime.now),
+    };
+    yield* Ref.set(state, {
+      channels: [...current.channels.filter((other) => other.id !== id), channel],
+      hiddenProjects: current.hiddenProjects.filter((projectId) => projectId !== input.projectId),
+    });
+    yield* persist;
     return channel;
   });
 
@@ -133,10 +160,10 @@ const make = Effect.gen(function* () {
           ? current.hiddenProjects
           : [...current.hiddenProjects, input.projectId],
     }));
-    yield* save;
+    yield* persist;
   });
 
-  return { list, add, remove } satisfies DuetChannels["Service"];
+  return { list, save, remove } satisfies DuetChannels["Service"];
 });
 
 export const layer = Layer.effect(DuetChannels, make);
