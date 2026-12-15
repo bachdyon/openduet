@@ -1329,10 +1329,6 @@ code {
 
 .spark {
   flex: none;
-  width: 18px;
-  text-align: center;
-  font-size: 17px;
-  line-height: 1;
   color: var(--clay);
 }
 .thinking {

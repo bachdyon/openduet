@@ -709,24 +709,23 @@ const isRecent = (at: number, within: number) =>
   // oxlint-disable-next-line effecttsgo/global-date -- a display check computed in render, outside an Effect runtime
   Date.now() - at < within;
 
-const SPARK_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"] as const;
-
-// Claude's working mark: a glyph that changes a few times a second from a timer, not a CSS
-// animation, which would repaint every frame.
+// Three dots of falling size orbiting their center, turned a notch at a time from a timer rather
+// than by a CSS animation, which would repaint every frame.
 function Spark() {
-  const [frame, setFrame] = useState(0);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
-    const timer = setInterval(
-      () => setFrame((current) => (current + 1) % SPARK_FRAMES.length),
-      160,
-    );
+    const timer = setInterval(() => setTurn((current) => (current + 30) % 360), 90);
     return () => clearInterval(timer);
   }, []);
   return (
-    <span className="spark" aria-hidden="true">
-      {SPARK_FRAMES[frame]}
-    </span>
+    <svg className="spark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <g transform={`rotate(${turn} 9 9)`} fill="currentColor">
+        <circle cx="9" cy="3" r="2.6" />
+        <circle cx="14.2" cy="12" r="1.9" />
+        <circle cx="3.8" cy="12" r="1.3" />
+      </g>
+    </svg>
   );
 }
 
