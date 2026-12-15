@@ -917,7 +917,7 @@ function ChatView(props: {
           >
             <Spark />
             <span className="grow ellipsis">{task.title}</span>
-            <span className="muted">{task.stuck ? "có vẻ kẹt" : runningFor(task.startedAt)}</span>
+            <span className="muted">{runningFor(task.startedAt)}</span>
           </button>
         ))}
         {waiting.map((task) => (
@@ -1411,9 +1411,7 @@ function TodoView(props: {
       task.approval !== null || todos.length > 0
         ? "need"
         : task.status === "running" || task.status === "waiting"
-          ? task.stuck
-            ? "fail"
-            : "run"
+          ? "run"
           : task.status === "failed" && !props.reported.has(task.threadId)
             ? "fail"
             : isUnread(task, props.seen)
@@ -1671,8 +1669,10 @@ function SessionsSheet(props: {
   readonly onNew: () => void;
 }) {
   const groups: ReadonlyArray<readonly [string, ReadonlyArray<DuetTask>]> = [
-    ["Cần bạn xử lý", props.tasks.filter((task) => task.status === "waiting")],
-    ["Đang chạy", props.tasks.filter((task) => task.status === "running")],
+    [
+      "Đang làm",
+      props.tasks.filter((task) => task.status === "running" || task.status === "waiting"),
+    ],
     [
       "Gần đây",
       props.tasks.filter((task) => task.status !== "waiting" && task.status !== "running"),
@@ -1718,9 +1718,7 @@ function SessionsSheet(props: {
                       {task.approval !== null
                         ? `xin ${task.approval.kind}`
                         : task.status === "running"
-                          ? task.stuck
-                            ? "có vẻ kẹt"
-                            : ago(task.startedAt)
+                          ? `đang làm, ${runningFor(task.startedAt)}`
                           : `${taskLabel(task).toLowerCase()} ${ago(task.completedAt ?? task.startedAt)}`}
                     </small>
                   </span>
@@ -1811,11 +1809,7 @@ function SessionSheet(props: {
       {task.status === "running" ? (
         <div className="running static">
           <Spark />
-          <span className="grow">
-            {task.stuck
-              ? "Có vẻ kẹt, không có tiến triển"
-              : `${providerName(task.provider)} đang làm`}
-          </span>
+          <span className="grow">{`${providerName(task.provider)} đang làm`}</span>
           <span className="muted">{runningFor(task.startedAt)}</span>
         </div>
       ) : null}

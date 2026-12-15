@@ -288,26 +288,22 @@ export function buildTodos(
   };
 }
 
+// Only three states reach the user. Waiting on an answer or stuck is the secretary's to handle in
+// the chat, so it reads as still working rather than as something to go and look at.
 export const TASK_STATUS: Record<DuetTask["status"], string> = {
   running: "Đang làm",
-  waiting: "Chờ bạn",
-  done: "Xong",
-  failed: "Lỗi",
-  stopped: "Đã dừng",
-  idle: "Chưa chạy",
+  waiting: "Đang làm",
+  idle: "Đang làm",
+  done: "Đã xong",
+  failed: "Gặp lỗi",
+  stopped: "Gặp lỗi",
 };
 
 export const taskTone = (task: DuetTask) =>
-  task.stuck
-    ? "wait"
-    : task.status === "done"
-      ? "ok"
-      : task.status === "waiting"
-        ? "wait"
-        : task.status === "running"
-          ? "run"
-          : task.status === "failed"
-            ? "bad"
-            : "muted";
+  task.status === "done"
+    ? "ok"
+    : task.status === "failed" || task.status === "stopped"
+      ? "bad"
+      : "run";
 
-export const taskLabel = (task: DuetTask) => (task.stuck ? "Có vẻ kẹt" : TASK_STATUS[task.status]);
+export const taskLabel = (task: DuetTask) => TASK_STATUS[task.status];
