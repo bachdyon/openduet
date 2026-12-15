@@ -1280,13 +1280,9 @@ function Composer(props: {
           value={props.draft}
           rows={1}
           placeholder={props.placeholder}
+          // Enter only breaks the line; sending is the button, as on a phone keyboard.
+          enterKeyHint="enter"
           onChange={(event) => props.setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              send();
-            }
-          }}
         />
         <button
           type="submit"
