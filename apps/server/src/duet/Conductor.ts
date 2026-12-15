@@ -58,13 +58,11 @@ const preferClaude = (providers: ReadonlyArray<ServerProvider>): ModelSelection 
 // tells the user there, and the main chat only gets what matters most.
 const morningSweep = (channelsFile: string) =>
   [
-    "Quét sáng. Gom những gì mới từ hôm qua, xếp vào đúng kênh, rồi báo.",
-    "1. Email: nếu bạn có công cụ đọc email, đọc thư mới từ hôm qua, bỏ thư rác và quảng cáo. Không có công cụ thì bỏ qua bước này.",
-    "2. Việc còn treo: với mỗi kênh, đọc tin cuối của phiên thư ký kênh đó (t3_thread_read) để biết danh sách đề xuất còn mở.",
-    "3. Phiên phụ chạy qua đêm: t3_thread_list, đọc những phiên vừa xong hoặc gặp lỗi.",
-    `Danh sách kênh ở file ${channelsFile}: mảng channels (id, title, purpose, projectId) và sessions (id kênh → threadId phiên thư ký hiện tại). Kênh không có trong sessions dùng threadId "openduet-ch-" + id kênh, thay mọi ký tự không phải chữ, số, gạch dưới, gạch ngang bằng "-". Mỗi dự án đã có phiên phụ cũng là một kênh, id "project:<projectId>".`,
-    "Xếp mỗi mục vào kênh hợp với nó nhất theo tên, mục đích và dự án. Với mỗi kênh có mục mới, gửi đúng một tin vào phiên thư ký của kênh đó bằng t3_thread_send, mở đầu bằng [Quét sáng], liệt kê ngắn các mục của kênh đó kèm đủ chi tiết để thư ký kênh xử lý. Mục không thuộc kênh nào thì giữ ở đây.",
-    "Cuối cùng trả lời ở đây, tối đa 5 dòng: chỉ những gì quan trọng nhất trên mọi kênh, mỗi dòng nói thuộc kênh nào. Không có gì đáng kể thì nói một câu ngắn. Nếu không đọc được email, thêm một dòng nói rõ. Kết thúc bằng khối đề xuất của kênh chính. Đừng giao việc mới.",
+    "Quét sáng. Mỗi thư ký kênh tự xem phần của kênh mình; bạn chỉ chia việc và tổng hợp.",
+    `Danh sách kênh ở file ${channelsFile}: mảng channels (id, title, purpose, projectId) và sessions (id kênh → threadId phiên thư ký hiện tại). Kênh không có trong sessions dùng threadId "openduet-ch-" + id kênh, thay mọi ký tự không phải chữ, số, gạch dưới, gạch ngang bằng "-"; bỏ qua kênh chưa có phiên.`,
+    "1. Email: nếu bạn có công cụ đọc email, đọc thư mới từ hôm qua, bỏ thư rác và quảng cáo, xếp mỗi thư vào kênh hợp nhất theo tên, mục đích và dự án. Không có công cụ thì bỏ qua.",
+    `2. Gửi đúng một tin vào phiên thư ký của mỗi kênh bằng t3_thread_send, mở đầu bằng [Quét sáng], kèm các thư thuộc kênh đó (nếu có) và dặn: "Xem các phiên phụ bạn đã giao và danh sách đề xuất còn mở, báo người dùng ở kênh này. Rồi gửi lên thư ký chính (threadId ${DUET_MAIN_THREAD_ID}) bằng t3_thread_send một tin mở đầu [Báo lên], tối đa 3 dòng việc quan trọng nhất, hoặc 'không có gì quan trọng'."`,
+    "3. Trả lời ở đây một câu ngắn: đã gửi quét tới những kênh nào, có đọc được email không. Tổng hợp chi tiết khi các kênh báo lên.",
   ].join("\n");
 
 const digests = (channelsFile: string) =>

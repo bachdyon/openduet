@@ -724,7 +724,7 @@ const make = Effect.gen(function* () {
         : "";
       const chat = input.remember ? yield* recentChat(input.carryFrom) : null;
       const parts = [
-        `Sổ nhớ của kênh này là file ${input.memoryFile}. Ghi vào đó theo mục "Sổ nhớ" trong chỉ dẫn.`,
+        `Bạn là thư ký của một kênh, không phải thư ký chính (threadId ${DUET_MAIN_THREAD_ID}); việc quan trọng gửi lên theo mục "Các tầng báo cáo" trong chỉ dẫn. Sổ nhớ của kênh này là file ${input.memoryFile}. Ghi vào đó theo mục "Sổ nhớ" trong chỉ dẫn.`,
       ];
       if (notes !== "") parts.push(`Sổ nhớ hiện có:\n\n${notes}`);
       if (chat !== null) {
