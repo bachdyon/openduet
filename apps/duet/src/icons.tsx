@@ -97,24 +97,27 @@ export function ProviderMark(props: {
   );
 }
 
-// Drawn twice, a wide dark stroke under a narrow light one, so the four bars read as one
-// outlined shape. The slight tilts keep it hand-drawn.
-const HASH = "M9.9 3.6 7.7 20.3M16.7 4 14.4 20M4.2 9.3l15.7-.6M3.9 15.4l15.8-.5";
+const MARK_FILL: Record<string, string> = {
+  violet: "#8A7BE0",
+  sky: "#4F93D8",
+  sage: "#62A173",
+  amber: "#E4A637",
+  rose: "#DE6B8F",
+  clay: "#D9774B",
+};
 
+// Same language as the logo: a filled disc under a thin ink line, here a # instead of a ring.
 export function HashMark(props: { readonly tone: string; readonly size?: number }) {
   const size = props.size ?? 22;
   return (
-    <svg
-      className={`hash-mark tone-${props.tone}`}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d={HASH} stroke="var(--mark-ink)" strokeWidth={5.2} />
-      <path d={HASH} stroke="var(--mark-fill)" strokeWidth={2.3} />
+    <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <circle cx="12" cy="17" r="9" fill={MARK_FILL[props.tone] ?? MARK_FILL.clay} />
+      <path
+        d="M19 8.5v17M25.5 8.5v17M14 13.5h17M14 20.5h17"
+        stroke="#1F1E1C"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

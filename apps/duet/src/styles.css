@@ -980,6 +980,9 @@ code {
   justify-items: center;
   gap: 16px;
 }
+.tile.bare {
+  background: none;
+}
 .tile.huge {
   width: 68px;
   height: 68px;
@@ -998,31 +1001,7 @@ code {
   place-items: center;
 }
 .swatch[aria-checked="true"] {
-  box-shadow: inset 0 0 0 2px var(--mark-ink);
-}
-.tone-violet {
-  --mark-ink: #4b3a9a;
-  --mark-fill: #c3b6f5;
-}
-.tone-sky {
-  --mark-ink: #1f5a92;
-  --mark-fill: #a6cdf2;
-}
-.tone-sage {
-  --mark-ink: #2f6a3a;
-  --mark-fill: #b2d8ac;
-}
-.tone-amber {
-  --mark-ink: #85520f;
-  --mark-fill: #f3c873;
-}
-.tone-rose {
-  --mark-ink: #962c4a;
-  --mark-fill: #f5b1c1;
-}
-.tone-clay {
-  --mark-ink: #94401f;
-  --mark-fill: #f1b293;
+  box-shadow: inset 0 0 0 1.5px #1f1e1c;
 }
 .dialog label {
   display: grid;

@@ -417,15 +417,15 @@ function channelTone(channel: { readonly id: string; readonly icon: string }): C
 function ChannelIcon(props: { readonly channel: Channel }) {
   if (props.channel.id === MAIN_CHANNEL_ID) {
     return (
-      <span className="tile big tone-clay">
-        <Icon name="layers" />
+      <span className="tile bare">
+        <Logo />
       </span>
     );
   }
   const tone = channelTone(props.channel);
   return (
-    <span className={`tile tone-${tone}`}>
-      <HashMark tone={tone} size={22} />
+    <span className="tile bare">
+      <HashMark tone={tone} size={34} />
     </span>
   );
 }
@@ -1227,8 +1227,8 @@ function ChannelDialog(props: {
       >
         <h2>{channel === null ? "Kênh mới" : "Sửa kênh"}</h2>
         <div className="icon-pick">
-          <span className={`tile huge tone-${tone}`}>
-            <HashMark tone={tone} size={40} />
+          <span className="tile huge bare">
+            <HashMark tone={tone} size={64} />
           </span>
           <div className="tone-row" role="radiogroup" aria-label="Màu">
             {CHANNEL_TONES.map((choice) => (
@@ -1238,10 +1238,10 @@ function ChannelDialog(props: {
                 role="radio"
                 aria-checked={choice === tone}
                 aria-label={TONE_NAMES[choice]}
-                className={`swatch tone-${choice}`}
+                className="swatch"
                 onClick={() => setTone(choice)}
               >
-                <HashMark tone={choice} size={20} />
+                <HashMark tone={choice} size={26} />
               </button>
             ))}
           </div>
