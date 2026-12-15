@@ -1001,7 +1001,6 @@ function SessionSheet(props: {
   const { task } = props;
   const [messages, setMessages] = useState<ReadonlyArray<DuetTaskMessage> | null>(null);
   const [draft, setDraft] = useState("");
-  const [briefOpen, setBriefOpen] = useState(false);
   const live = task.status === "running" || task.status === "waiting";
 
   // Reads the sub-session's conversation, again every few seconds while it is working.
@@ -1044,14 +1043,9 @@ function SessionSheet(props: {
             <Icon name="reply" size={15} />
             Thư ký giao lúc {clock.format(Date.parse(brief.createdAt))}
           </p>
-          <div className={`me brief${briefOpen ? "" : " clamped"}`}>
+          <div className="me brief">
             <RichText text={brief.text} />
           </div>
-          {brief.text.length > 280 ? (
-            <button type="button" className="more" onClick={() => setBriefOpen(!briefOpen)}>
-              {briefOpen ? "Thu gọn" : "Xem cả đề bài"}
-            </button>
-          ) : null}
         </>
       ) : null}
       {rest.map((message) =>

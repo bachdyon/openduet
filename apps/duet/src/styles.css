@@ -298,31 +298,6 @@ code {
   margin-left: 40px;
   white-space: normal;
 }
-.me.brief.clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.more {
-  display: block;
-  margin: -4px 18px 0 auto;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ink2);
-  padding: 4px;
-}
-.me p,
-.ai p {
-  margin: 0;
-}
-.me p + p,
-.ai p + p,
-.ai ul,
-.ai p + ul,
-.ai ul + p {
-  margin-top: 10px;
-}
 .ai {
   margin: 8px 16px;
   background: var(--bubble);
