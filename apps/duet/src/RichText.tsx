@@ -44,10 +44,18 @@ const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const HEADING = /^\s*#{1,6}\s+/;
 
 const QUOTE = /^\s*>\s?/;
+const IMAGE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
+
+/** A file on this machine comes through the server, which serves images in project folders only. */
+const imageSrc = (target: string) =>
+  /^https?:\/\//.test(target)
+    ? target
+    : `/api/duet/image?path=${encodeURIComponent(target.replace(/^file:\/\//, ""))}`;
 const FENCE = /^\s*(```|~~~)/;
 
 type Block =
   | { readonly kind: "p" | "h"; readonly at: number; readonly text: string }
+  | { readonly kind: "img"; readonly at: number; readonly alt: string; readonly src: string }
   // Raw lines: a quote is read again as markdown, code is shown as is.
   | { readonly kind: "quote" | "code"; readonly at: number; lines: Array<string> }
   | {
@@ -90,6 +98,11 @@ function parse(text: string): Block[] {
       const block = { kind: "code" as const, at: lineAt, lines: [] };
       blocks.push(block);
       fence = { marker: fenceMark, block };
+      continue;
+    }
+    const image = IMAGE.exec(line);
+    if (image !== null) {
+      blocks.push({ kind: "img", at: lineAt, alt: image[1]!, src: imageSrc(image[2]!) });
       continue;
     }
     if (QUOTE.test(line)) {
@@ -146,6 +159,18 @@ export function RichText(props: { readonly text: string }) {
     <>
       {parse(props.text).map((block) => {
         switch (block.kind) {
+          case "img":
+            return (
+              <a
+                key={block.at}
+                className="rt-img"
+                href={block.src}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <img src={block.src} alt={block.alt} loading="lazy" />
+              </a>
+            );
           case "quote":
             return (
               <blockquote key={block.at} className="rt-quote">

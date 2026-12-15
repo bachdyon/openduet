@@ -5,11 +5,15 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { SAFE_IMAGE_FILE_EXTENSIONS } from "../imageMime.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
 import { channelMemoryFile, channelThreadId, ensureChannelSession } from "./Conductor.ts";
@@ -106,6 +110,47 @@ const taskMessagesRoute = HttpRouter.add(
       const heartbeat = yield* DuetHeartbeat;
       const messages = yield* heartbeat.taskMessages(ThreadId.make(threadId));
       return messages === null ? notFound() : HttpServerResponse.jsonUnsafe({ messages });
+    }),
+  ),
+);
+
+// Agents show pictures as markdown images of files on this machine; the phone gets them here.
+// Only images, and only inside a project folder: no SVG, which could run script on this origin.
+const IMAGE_EXTENSIONS = new Set([...SAFE_IMAGE_FILE_EXTENSIONS].filter((ext) => ext !== ".svg"));
+
+const imageRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/image",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const asked = new URL(request.url, "http://duet.invalid").searchParams.get("path");
+      const path = yield* Path.Path;
+      if (asked === null || !path.isAbsolute(asked)) return notFound();
+      if (!IMAGE_EXTENSIONS.has(path.extname(asked).toLowerCase())) return notFound();
+      const fs = yield* FileSystem.FileSystem;
+      const real = yield* fs.realPath(asked).pipe(Effect.orElseSucceed(() => null));
+      if (real === null || !IMAGE_EXTENSIONS.has(path.extname(real).toLowerCase())) {
+        return notFound();
+      }
+      const projects = yield* ProjectService.ProjectService;
+      const shells = yield* projects.listShells().pipe(Effect.orElseSucceed(() => []));
+      const roots: Array<string> = [];
+      for (const shell of shells) {
+        const root = yield* fs.realPath(shell.workspaceRoot).pipe(Effect.orElseSucceed(() => null));
+        if (root !== null) roots.push(root);
+      }
+      const inside = roots.some((root) => {
+        const relative = path.relative(root, real);
+        return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+      });
+      if (!inside) return notFound();
+      const ext = path.extname(real).toLowerCase().slice(1);
+      return yield* HttpServerResponse.file(real, {
+        contentType: `image/${ext === "jpg" ? "jpeg" : ext === "ico" ? "x-icon" : ext === "tif" ? "tiff" : ext}`,
+        headers: { "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" },
+      }).pipe(Effect.orElseSucceed(notFound));
     }),
   ),
 );
@@ -251,4 +296,5 @@ export const routes = Layer.mergeAll(
   tasksRoute,
   taskMessagesRoute,
   machineRoute,
+  imageRoute,
 );
