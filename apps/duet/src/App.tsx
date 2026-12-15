@@ -212,29 +212,46 @@ export function App() {
         ? [request.answers]
         : [],
     );
-    const answerText = (text: string) => {
+    const answerOf = (text: string) => {
       const answers = answered.find((candidate) => {
         const asked = Object.keys(candidate);
         return asked.length > 0 && asked.every((question) => text.includes(question));
       });
-      if (answers === undefined) return text;
+      if (answers === undefined) return null;
       const chosen = Object.values(answers).filter(
         (value): value is string =>
           typeof value === "string" && value.trim() !== "" && value !== UNANSWERED,
       );
-      return [...new Set(chosen)].join(" · ") || text;
+      return {
+        asked: Object.keys(answers).join("\n\n"),
+        text: [...new Set(chosen)].join(" · ") || text,
+      };
     };
     return (projection?.messages ?? [])
       .filter((message) => message.role !== "system" && message.text.trim() !== "")
-      .map((message) => {
-        const authored = message.createdBy === "user";
-        return {
+      .flatMap((message) => {
+        const at = DateTime.toEpochMillis(message.createdAt);
+        const answer = message.createdBy === "user" ? answerOf(message.text) : null;
+        const shown = {
           id: message.id,
           role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
-          authored,
-          text: authored ? answerText(message.text) : message.text,
-          at: DateTime.toEpochMillis(message.createdAt),
+          authored: message.createdBy === "user",
+          text: answer?.text ?? message.text,
+          at,
         };
+        // The question stays in the chat once answered, right above the answer.
+        return answer === null
+          ? [shown]
+          : [
+              {
+                id: `${message.id}:asked`,
+                role: "assistant" as const,
+                authored: false,
+                text: answer.asked,
+                at: at - 1,
+              },
+              shown,
+            ];
       })
       .toSorted((a, b) => a.at - b.at);
   }, [projection]);
