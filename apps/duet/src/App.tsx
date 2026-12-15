@@ -2100,6 +2100,9 @@ function SessionsSheet(props: {
   );
 }
 
+/** The last conversation read for each sub-session, shown at once when it is opened again. */
+const seenMessages = new Map<string, ReadonlyArray<DuetTaskMessage>>();
+
 function SessionSheet(props: {
   readonly task: DuetTask;
   readonly connection: DuetConnection | null;
@@ -2107,7 +2110,8 @@ function SessionSheet(props: {
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
 }) {
   const { task } = props;
-  const [messages, setMessages] = useState<ReadonlyArray<DuetTaskMessage> | null>(null);
+  const [messages, setMessages] = useState(() => seenMessages.get(task.threadId) ?? null);
+  const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState(() => takeDraft(`task:${task.threadId}`));
   const live = task.status === "running" || task.status === "waiting";
 
@@ -2115,9 +2119,17 @@ function SessionSheet(props: {
   useEffect(() => {
     let stopped = false;
     const load = () =>
-      void fetchTaskMessages(task.threadId).then((next) => {
-        if (!stopped) setMessages(next ?? []);
-      });
+      void fetchTaskMessages(task.threadId).then(
+        (next) => {
+          if (stopped) return;
+          seenMessages.set(task.threadId, next ?? []);
+          setMessages(next ?? []);
+          setFailed(false);
+        },
+        () => {
+          if (!stopped) setFailed(true);
+        },
+      );
     load();
     if (!live) return () => void (stopped = true);
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
@@ -2127,6 +2139,16 @@ function SessionSheet(props: {
       clearInterval(timer);
     };
   }, [task.threadId, live]);
+  const retry = () => {
+    setFailed(false);
+    fetchTaskMessages(task.threadId).then(
+      (next) => {
+        seenMessages.set(task.threadId, next ?? []);
+        setMessages(next ?? []);
+      },
+      () => setFailed(true),
+    );
+  };
 
   const [brief, ...all] = messages ?? [];
   // A turn cut off (by a server restart, mostly) is resumed by the system, not the secretary:
@@ -2157,7 +2179,16 @@ function SessionSheet(props: {
           </small>
         </span>
       </header>
-      {messages === null ? <p className="empty">Đang tải…</p> : null}
+      {failed ? (
+        <p className="empty">
+          Mạng chập chờn, chưa tải được.{" "}
+          <button type="button" className="link" onClick={retry}>
+            Thử lại
+          </button>
+        </p>
+      ) : messages === null ? (
+        <p className="empty">Đang tải…</p>
+      ) : null}
       {brief !== undefined ? (
         <>
           <p className="origin">

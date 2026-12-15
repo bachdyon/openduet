@@ -47,6 +47,8 @@ export async function fetchTaskMessages(
 ): Promise<ReadonlyArray<DuetTaskMessage> | null> {
   const response = await fetch(`/api/duet/task-messages?threadId=${encodeURIComponent(threadId)}`, {
     credentials: "same-origin",
+    // A phone on a weak network can leave a request hanging; give up so the view can retry.
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) return null;
   const body = (await response.json()) as { messages?: ReadonlyArray<DuetTaskMessage> };
