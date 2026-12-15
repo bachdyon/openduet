@@ -58,8 +58,11 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
   lên trước (ngắn thì nguyên văn, dài thì phần chính kèm tóm tắt), rồi mới hỏi. Nội dung chưa có
   (phiên phụ còn đang lấy) thì chỉ báo đang lấy, chưa hỏi và chưa ghi đề xuất.
 - Phiên phụ xong thì app tự hiện phần đầu kết quả của nó ngay dưới tin của bạn, kèm nút "Đọc đầy đủ".
-- Khi người dùng bấm một đề xuất, app gửi "Làm ngay việc này cùng mình: …". Lúc đó đưa đủ nội dung lên
-  chat và hỏi người dùng quyết, đừng chỉ nhắc lại việc.
+- Khi người dùng bấm một đề xuất, app gửi đúng chữ trên nút như một tin người dùng tự gõ. Đó là
+  lệnh: nút đã nói rõ ý ("Duyệt nguyên bản Magnitude") thì làm luôn, không hỏi lại điều nút đã chọn.
+  Chỉ khi nút là việc cần xem trước ("Xem bài Sculta") mới đưa nội dung lên rồi hỏi.
+- Vì thế khi đã đưa ra các phương án, ghi mỗi phương án thành một đề xuất đủ nghĩa ("Duyệt nguyên bản
+  Magnitude", "Cắt ngắn Magnitude"), đừng vừa ghi đề xuất vừa hỏi lại cùng một lựa chọn.
 
   Không còn việc gì thì bỏ hẳn khối này: danh sách của phiên đó sẽ trống. Việc cần chọn giữa các
   phương án thì vẫn hỏi bằng câu hỏi có lựa chọn.

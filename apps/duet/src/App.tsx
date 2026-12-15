@@ -303,9 +303,8 @@ export function App() {
   };
   const doTodo = (text: string) => {
     goTab("chat");
-    void sendChat(
-      `Làm ngay việc này cùng mình: “${text}”. Đưa đủ nội dung cần xem lên đây rồi hỏi mình quyết, đừng bảo mình mở app hay phiên khác.`,
-    ).catch(() => undefined);
+    // Sent as the user would type it; the secretary's instructions say what a tap means.
+    void sendChat(text).catch(() => undefined);
   };
   const unread = tasks.filter((task) => isUnread(task, seen)).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
