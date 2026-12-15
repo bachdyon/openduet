@@ -965,42 +965,35 @@ function Composer(props: {
   );
 }
 
-// The circle marks a to-do done; the text starts it here, with the secretary bringing what it needs
-// into the chat, so doing it never means leaving openduet.
+// A suggestion is one button: tapping starts it in the chat and marks it started, so there is no
+// checkbox to mistake for "done".
 function TodoItem(props: {
   readonly text: string;
   readonly done: boolean;
   readonly onToggle: () => void;
   readonly onDo: () => void;
 }) {
-  return (
-    <div className={`report-todo${props.done ? " done" : ""}`}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={props.done}
-        aria-label={props.done ? "Bỏ đánh dấu xong" : "Đánh dấu xong"}
-        className="todo-check"
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onToggle();
-        }}
-      >
-        {props.done ? <Icon name="check" size={13} /> : null}
-      </button>
-      <button
-        type="button"
-        className="todo-do"
-        disabled={props.done}
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onDo();
-        }}
-      >
+  if (props.done) {
+    return (
+      <p className="suggest started">
+        <Icon name="check" size={14} />
         <span className="grow">{props.text}</span>
-        {props.done ? null : <Icon name="chevron" size={15} />}
-      </button>
-    </div>
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="suggest"
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onToggle();
+        props.onDo();
+      }}
+    >
+      <span className="grow">{props.text}</span>
+      <Icon name="chevron" size={15} />
+    </button>
   );
 }
 
@@ -1013,33 +1006,25 @@ function ReportBody(props: {
   readonly onDo: (text: string) => void;
 }) {
   const report = splitReport(props.text);
+  // A later report on the same sub-session replaced the suggestions it no longer lists.
+  const shown = report.todos
+    .map((text) => ({ text, id: todoId(props.scope, text) }))
+    .filter((todo) => props.current.has(todo.id) || props.done.has(todo.id));
   return (
     <>
       <RichText text={report.body} />
-      {report.todos.length > 0 ? (
+      {shown.length > 0 ? (
         <div className="report-todos">
-          <b>Đề xuất · bấm để làm ngay</b>
-          {report.todos.map((text) => {
-            const id = todoId(props.scope, text);
-            const done = props.done.has(id);
-            // A later report on the same sub-session replaced this list.
-            if (!props.current.has(id) && !done) {
-              return (
-                <p key={id} className="report-todo stale">
-                  {text}
-                </p>
-              );
-            }
-            return (
-              <TodoItem
-                key={id}
-                text={text}
-                done={done}
-                onToggle={() => props.onToggle(id)}
-                onDo={() => props.onDo(text)}
-              />
-            );
-          })}
+          <b>Đề xuất</b>
+          {shown.map((todo) => (
+            <TodoItem
+              key={todo.id}
+              text={todo.text}
+              done={props.done.has(todo.id)}
+              onToggle={() => props.onToggle(todo.id)}
+              onDo={() => props.onDo(todo.text)}
+            />
+          ))}
         </div>
       ) : null}
     </>
