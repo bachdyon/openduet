@@ -202,20 +202,35 @@ export function App() {
       : sessions[channelId];
   // A view from another channel's session never shows under this channel's name.
   const projection = view !== null && view.threadId === threadId ? view.projection : null;
-  const messages = useMemo<ReadonlyArray<MainMessage>>(
-    () =>
-      (projection?.messages ?? [])
-        .filter((message) => message.role !== "system" && message.text.trim() !== "")
-        .map((message) => ({
-          id: message.id,
-          role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
-          authored: message.createdBy === "user",
-          text: message.text,
-          at: DateTime.toEpochMillis(message.createdAt),
-        }))
-        .toSorted((a, b) => a.at - b.at),
-    [projection],
-  );
+  const messages = useMemo<ReadonlyArray<MainMessage>>(() => {
+    const chat = (projection?.messages ?? [])
+      .filter((message) => message.role !== "system" && message.text.trim() !== "")
+      .map((message) => ({
+        id: message.id,
+        role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+        authored: message.createdBy === "user",
+        text: message.text,
+        at: DateTime.toEpochMillis(message.createdAt),
+      }));
+    // An answer to the secretary's question is the user's turn too: it shows where it was given,
+    // unless the answer was a chat message already shown.
+    const answers = (projection?.runtimeRequests ?? []).flatMap((request) => {
+      if (request.kind !== "user_input" || request.status !== "resolved") return [];
+      if (request.answers === undefined || request.resolvedAt === null) return [];
+      const text = Object.values(request.answers)
+        .filter((value): value is string => typeof value === "string" && value.trim() !== "")
+        .join(" · ");
+      const at = DateTime.toEpochMillis(request.resolvedAt);
+      const asMessage = chat.some(
+        (message) =>
+          message.authored && message.text.endsWith(text) && Math.abs(message.at - at) < 5000,
+      );
+      return text === "" || asMessage
+        ? []
+        : [{ id: `answer:${request.id}`, role: "user" as const, authored: true, text, at }];
+    });
+    return [...chat, ...answers].toSorted((a, b) => a.at - b.at);
+  }, [projection]);
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
   // A question answered by message stays "pending" after its run ends; once the user has written
   // anything since, it is moot, and showing it would hide that the secretary is working.
@@ -294,6 +309,20 @@ export function App() {
       seen: echoes(messages, text),
     };
     setOutbox((current) => [...current, entry]);
+    // While the secretary waits on its question, a message would queue behind it unread: what the
+    // user types is the answer, as "Other" would be.
+    const live = questions.find((request) => !request.dismissible);
+    if (live !== undefined) {
+      return connection
+        .answer(
+          live.requestId,
+          Object.fromEntries(live.questions.map((question) => [question.id, text])),
+        )
+        .catch((cause: unknown) => {
+          setOutbox((current) => current.filter((item) => item.id !== entry.id));
+          throw cause;
+        });
+    }
     return connection
       .send(channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`, busy)
       .catch((cause: unknown) => {
