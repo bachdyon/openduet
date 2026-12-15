@@ -114,6 +114,7 @@ export function App() {
   };
   const [drawer, setDrawer] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [outbox, setOutbox] = useState<ReadonlyArray<Outgoing>>([]);
   const [openTask, setOpenTaskState] = useState<string | null>(() =>
     sessionStorage.getItem("openduet.openTask"),
   );
@@ -274,13 +275,29 @@ export function App() {
     }));
     void setTodoDone(id, done).catch(() => refreshChannels());
   };
+  // Sends from the chat box, showing the message at once instead of after the server echoes it.
+  const sendChat = (text: string) => {
+    if (connection === null) return Promise.reject(new Error("Chưa kết nối"));
+    const entry: Outgoing = {
+      // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
+      id: crypto.randomUUID(),
+      threadId: threadId ?? "",
+      text,
+      seen: echoes(messages, text),
+    };
+    setOutbox((current) => [...current, entry]);
+    return connection
+      .send(channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`, busy)
+      .catch((cause: unknown) => {
+        setOutbox((current) => current.filter((item) => item.id !== entry.id));
+        throw cause;
+      });
+  };
   const doTodo = (text: string) => {
-    if (connection === null) return;
     goTab("chat");
-    void connection.send(
-      `${channel.id === MAIN_CHANNEL_ID ? "" : channelPrefix(channel)}Làm ngay việc này cùng mình: “${text}”. Đưa đủ nội dung cần xem lên đây rồi hỏi mình quyết, đừng bảo mình mở app hay phiên khác.`,
-      busy,
-    );
+    void sendChat(
+      `Làm ngay việc này cùng mình: “${text}”. Đưa đủ nội dung cần xem lên đây rồi hỏi mình quyết, đừng bảo mình mở app hay phiên khác.`,
+    ).catch(() => undefined);
   };
   const unread = tasks.filter((task) => isUnread(task, seen)).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
@@ -327,6 +344,11 @@ export function App() {
         <ChatView
           channel={channel}
           messages={messages}
+          outgoing={outbox
+            .filter(
+              (item) => item.threadId === threadId && echoes(messages, item.text) <= item.seen,
+            )
+            .map((item) => ({ id: item.id, text: item.text }))}
           tasks={tasks}
           questions={questions}
           connection={connection}
@@ -443,14 +465,7 @@ export function App() {
                 channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : `Nhắn về ${channel.title}`
               }
               disabled={connection === null}
-              onSend={(text) =>
-                connection === null
-                  ? Promise.reject(new Error("Chưa kết nối"))
-                  : connection.send(
-                      channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`,
-                      busy,
-                    )
-              }
+              onSend={sendChat}
             />
           ) : null}
           <nav className="tabs">
@@ -615,9 +630,22 @@ function TopBar(props: { readonly onMenu: () => void; readonly children?: React.
   );
 }
 
+/** A message sent from this phone that the thread has not echoed back yet. */
+interface Outgoing {
+  readonly id: string;
+  readonly threadId: string;
+  readonly text: string;
+  /** How many matching messages the thread had when it was sent; one more means it arrived. */
+  readonly seen: number;
+}
+
+const echoes = (messages: ReadonlyArray<MainMessage>, text: string) =>
+  messages.filter((message) => message.role === "user" && message.text.endsWith(text)).length;
+
 function ChatView(props: {
   readonly channel: Channel;
   readonly messages: ReadonlyArray<MainMessage>;
+  readonly outgoing: ReadonlyArray<{ readonly id: string; readonly text: string }>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly connection: DuetConnection | null;
@@ -662,10 +690,11 @@ function ChatView(props: {
     props.status === "online" &&
     props.questions.length === 0 &&
     (props.busy ||
+      props.outgoing.length > 0 ||
       (lastUser !== undefined &&
         (lastReply === undefined || lastReply.at < lastUser.at) &&
         isRecent(lastUser.at, 120_000)));
-  const contentKey = `${replying}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
+  const contentKey = `${replying}:${props.outgoing.length}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
   // Follows new content to the end of the feed unless the user scrolled up to read.
   useEffect(() => {
     if (contentKey !== "" && stickRef.current) {
@@ -754,10 +783,15 @@ function ChatView(props: {
             </div>
           );
         })}
+        {props.outgoing.map((item) => (
+          <div key={item.id} className="me">
+            {item.text}
+          </div>
+        ))}
         {replying ? (
           <div className="thinking" role="status">
             <Spark />
-            <span>{props.busy ? "Đang suy nghĩ…" : "Đang gửi…"}</span>
+            <span>Đang suy nghĩ…</span>
           </div>
         ) : null}
         {running.map((task) => (
@@ -962,20 +996,29 @@ function Composer(props: {
   readonly onSend: (text: string) => Promise<void>;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(0);
+  // Sends still going after a couple of seconds; a quick send shows nothing, so nothing shifts.
+  const [slow, setSlow] = useState(0);
   const send = () => {
     const text = props.draft.trim();
     if (text === "" || props.disabled) return;
     props.setDraft("");
     setError(null);
-    setSending((count) => count + 1);
+    let late = false;
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
+    const timer = setTimeout(() => {
+      late = true;
+      setSlow((count) => count + 1);
+    }, 2_000);
     props
       .onSend(text)
       .catch((cause: unknown) => {
         props.setDraft(text);
         setError(cause instanceof Error ? cause.message : "Không gửi được tin");
       })
-      .finally(() => setSending((count) => count - 1));
+      .finally(() => {
+        clearTimeout(timer);
+        if (late) setSlow((count) => count - 1);
+      });
   };
   return (
     <div className="composer-wrap">
@@ -995,7 +1038,7 @@ function Composer(props: {
       </div>
       {props.note !== undefined ? <p className="note">{props.note}</p> : null}
       {error ? <p className="note error">{error}</p> : null}
-      {sending > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
+      {slow > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
       <form
         className="composer"
         onSubmit={(event) => {
