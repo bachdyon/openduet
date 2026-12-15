@@ -4,12 +4,14 @@
 - Trạng thái: Chấp nhận
 
 ## Bối cảnh
+
 Trong lúc đo, cách trình bày trí nhớ cho model đọc tạo ra chênh lệch lớn nhất: cùng ngữ cảnh,
 chỉ sửa lời dặn đã đưa bản gọn từ 60% lên 80% và mức trần từ 80% lên 97%.
 Cũng phát hiện: CLI `claude` tự chèn ngày thật làm model tính sai ngày, và khi rút sự kiện,
 model chép cả email tài khoản (do CLI chèn vào ngữ cảnh) vào trí nhớ.
 
 ## Quyết định
+
 1. Lời dặn khi đưa trí nhớ cho agent là một phần của thiết kế, có trong eval, gồm:
    - Dùng "ngày hiện tại" được cấp trong lời gọi, bỏ qua mọi ngày khác.
    - Khi mâu thuẫn, điều có ngày mới nhất thắng.
@@ -23,5 +25,6 @@ model chép cả email tài khoản (do CLI chèn vào ngữ cảnh) vào trí n
 5. Sao lưu trí nhớ hằng ngày, có mã hoá, tới nơi người dùng chọn.
 
 ## Hệ quả
+
 - Gọi model tự động bằng gói subscription có thể vướng điều khoản của nhà cung cấp (chính Hindsight cảnh báo điều này
   với gói Claude). openduet chỉ gọi model thay mặt người dùng, trên máy của họ, và phải nói rõ điều này khi cài đặt.

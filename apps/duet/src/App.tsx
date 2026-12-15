@@ -853,15 +853,15 @@ function ChatView(props: {
   const lastReply = props.messages.findLast((message) => message.role === "assistant");
   // Covers the gap between sending and the run starting, without waiting forever on a lost message.
   // A secretary waiting on the user's choice is not thinking.
-  const replying =
-    props.status === "online" &&
+  const awaiting =
     props.questions.length === 0 &&
     (props.busy ||
       props.outgoing.length > 0 ||
       (lastUser !== undefined &&
         (lastReply === undefined || lastReply.at < lastUser.at) &&
         isRecent(lastUser.at, 120_000)));
-  const contentKey = `${replying}:${props.outgoing.length}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
+  const replying = awaiting && props.status === "online";
+  const contentKey = `${replying}:${awaiting}:${props.outgoing.length}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
   // Follows new content to the end of the feed unless the user scrolled up to read.
   useEffect(() => {
     if (contentKey !== "" && stickRef.current) {
@@ -998,6 +998,15 @@ function ChatView(props: {
           <div className="thinking" role="status">
             <Spark />
             <span>Đang suy nghĩ…</span>
+          </div>
+        ) : awaiting ? (
+          // Offline, the reply cannot arrive: say so where it would appear, without motion.
+          <div className="thinking offline" role="status">
+            <span>
+              {props.status === "offline"
+                ? "Mất kết nối · Đang thử kết nối lại…"
+                : "Đang kết nối lại…"}
+            </span>
           </div>
         ) : null}
         {running.map((task) => (

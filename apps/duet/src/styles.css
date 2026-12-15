@@ -1608,3 +1608,6 @@ code {
 [id^="msg-"] {
   scroll-margin-top: 96px;
 }
+.thinking.offline {
+  color: var(--amber);
+}
