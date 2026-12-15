@@ -1284,7 +1284,7 @@ function UserBubble(props: {
   return (
     <>
       {attachments.length > 0 ? (
-        <div className="me-files">
+        <div className={`me-files${attachments.length > 1 ? " many" : ""}`}>
           {attachments.map((attachment) => (
             <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
           ))}
@@ -1327,10 +1327,11 @@ function SentFile(props: {
     );
   }
   return (
-    <a className="me-file" href={url ?? undefined} target="_blank" rel="noreferrer">
-      <Icon name={attachment.mimeType.startsWith("video/") ? "image" : "file"} size={18} />
-      <span className="grow ellipsis">{attachment.name}</span>
-      <span className="muted">{fileSize(attachment.sizeBytes)}</span>
+    // A file is a tile like the ones in the chat box: its kind, its name, its size.
+    <a className="attach-chip me-file" href={url ?? undefined} target="_blank" rel="noreferrer">
+      <span className="attach-kind">{fileKind(attachment.name)}</span>
+      <span className="attach-name">{attachment.name}</span>
+      <span className="me-file-size">{fileSize(attachment.sizeBytes)}</span>
     </a>
   );
 }

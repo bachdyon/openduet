@@ -1759,36 +1759,66 @@ code {
 }
 .me-files {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 6px;
-  margin: 10px 16px 0 64px;
+  margin: 10px 0 0 64px;
+  padding-right: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Right-aligned like a bubble, yet a row too long scrolls instead of losing its start. */
+.me-files > :first-child {
+  margin-left: auto;
+}
+.me-files.many {
+  margin-left: 16px;
+}
+.me-files > * {
+  flex: none;
 }
 .me-files + .me {
   margin-top: 6px;
 }
+.me-image {
+  display: block;
+}
 .me-image img,
 .me-image-wait {
   display: block;
-  max-width: 220px;
-  max-height: 260px;
-  border-radius: 16px;
+  max-width: 240px;
+  max-height: 280px;
+  border-radius: 18px;
 }
 .me-image-wait {
-  width: 160px;
-  height: 120px;
+  width: 180px;
+  height: 135px;
   background: var(--line2);
 }
+/* Several at once: square tiles, as the Claude app shows them. */
+.me-files.many .me-image img,
+.me-files.many .me-image-wait {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 14px;
+}
 .me-file {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-width: 200px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--me);
+  display: block;
   color: var(--ink);
-  font-size: 14px;
   text-decoration: none;
+}
+.me-files.many .me-file {
+  width: 96px;
+  height: 96px;
+  border-radius: 14px;
+}
+.me-file .attach-name {
+  padding-top: 36px;
+  -webkit-line-clamp: 2;
+}
+.me-file-size {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-size: 11.5px;
+  color: var(--ink2);
 }
