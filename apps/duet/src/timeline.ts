@@ -69,14 +69,20 @@ const NOTE_THREAD = /threadId ([\w:-]+)/;
 export function buildTimeline(
   messages: ReadonlyArray<MainMessage>,
   tasks: ReadonlyArray<DuetTask>,
+  /** The secretary session these messages are from: only its own sessions get cards here. */
+  secretary?: string,
 ): ReadonlyArray<TimelineItem> {
   const byId = new Map(tasks.map((task) => [task.threadId, task]));
   // A launch, or more work sent to a session already running or done, shows its card in the reply.
   const launchedAt = tasks
-    .flatMap((task) => [
-      { task, at: Date.parse(task.createdAt) },
-      ...(task.followUps ?? []).map((at) => ({ task, at: Date.parse(at) })),
-    ])
+    .flatMap((task) =>
+      secretary !== undefined && task.parent !== secretary
+        ? []
+        : [
+            { task, at: Date.parse(task.createdAt) },
+            ...(task.followUps ?? []).map((at) => ({ task, at: Date.parse(at) })),
+          ],
+    )
     .toSorted((a, b) => a.at - b.at);
 
   // First pass over the whole conversation: who each reply is about, and what it launched.
@@ -309,6 +315,7 @@ export const todoId = (scope: string, text: string) =>
 export function buildTodos(
   messages: ReadonlyArray<MainMessage>,
   tasks: ReadonlyArray<DuetTask>,
+  secretary?: string,
 ): {
   /**
    * The current to-dos: the secretary restates the channel's whole list in its replies, so the
@@ -324,7 +331,7 @@ export function buildTodos(
   let current: ReadonlyArray<Todo> = [];
   const reported = new Set<string>();
   const summaries = new Map<string, string>();
-  for (const item of buildTimeline(messages, tasks)) {
+  for (const item of buildTimeline(messages, tasks, secretary)) {
     if (item.kind !== "assistant") continue;
     const report = splitReport(item.text);
     if (item.task !== null) {

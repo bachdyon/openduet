@@ -268,7 +268,7 @@ export function App() {
   const channels = buildChannels(tasks, questions.length, stored);
   const channel = channels.find((candidate) => candidate.id === channelId) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
-  const { todos, reported, summaries } = buildTodos(messages, tasks);
+  const { todos, reported, summaries } = buildTodos(messages, tasks, threadId);
 
   // Each channel talks to its own secretary session; the server opens it the first time.
   const channelTitle = channel.title;
@@ -435,6 +435,7 @@ export function App() {
       {tab === "todo" ? (
         <TodoView
           channel={channel}
+          threadId={threadId}
           messages={messages}
           questions={questions}
           todos={todos}
@@ -812,7 +813,7 @@ function ChatView(props: {
     isMain ||
     task.parent === props.threadId ||
     (channel.projectId !== null && task.projectId === channel.projectId);
-  const items = buildTimeline(props.messages, tasks);
+  const items = buildTimeline(props.messages, tasks, props.threadId);
   // Suggestions sit under the latest reply only, and go once the user has asked for something new.
   const lastItem = items.at(-1);
   const lastReplyId =
@@ -1515,6 +1516,7 @@ function since(at: number) {
 
 function TodoView(props: {
   readonly channel: Channel;
+  readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly todos: ReadonlyArray<Todo>;
@@ -1538,7 +1540,7 @@ function TodoView(props: {
   // reports on.
   const inChannel = new Set<string>();
   if (!isMain) {
-    for (const item of buildTimeline(props.messages, props.tasks)) {
+    for (const item of buildTimeline(props.messages, props.tasks, props.threadId)) {
       if (item.kind !== "assistant") continue;
       if (item.task !== null) inChannel.add(item.task.threadId);
       for (const launched of item.launched) inChannel.add(launched.threadId);
