@@ -728,16 +728,11 @@ function ChatView(props: {
               <div className="ai">
                 <RichText text={splitReport(item.text).body} />
                 {item.launched.map((launched) => (
-                  <button
+                  <LaunchedCard
                     key={launched.threadId}
-                    type="button"
-                    className="slink"
-                    onClick={() => props.onOpenTask(launched.threadId)}
-                  >
-                    <ProviderMark provider={launched.provider} variant="inline" />
-                    <span className="ellipsis">{launched.title}</span>
-                    <Icon name="chevron" size={15} />
-                  </button>
+                    task={launched}
+                    onOpen={() => props.onOpenTask(launched.threadId)}
+                  />
                 ))}
               </div>
               <Suggestions
@@ -1004,6 +999,48 @@ function Composer(props: {
         </button>
       </form>
     </>
+  );
+}
+
+// A finished sub-session shows the start of its answer right in the chat, so a simple result is
+// read here; the full text is one tap away.
+function LaunchedCard(props: { readonly task: DuetTask; readonly onOpen: () => void }) {
+  const { task } = props;
+  const [result, setResult] = useState<{ readonly key: string; readonly text: string } | null>(
+    null,
+  );
+  const key = `${task.threadId}:${task.completedAt ?? ""}`;
+  const done = task.status === "done";
+  useEffect(() => {
+    if (!done) return;
+    let stopped = false;
+    void fetchTaskMessages(task.threadId).then((messages) => {
+      const answer = messages?.findLast((message) => message.role === "assistant")?.text;
+      if (!stopped && answer !== undefined) setResult({ key, text: answer });
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [done, key, task.threadId]);
+  const preview = result !== null && result.key === key ? result.text : null;
+  return (
+    <div className="slink-card">
+      <button type="button" className="slink" onClick={props.onOpen}>
+        <ProviderMark provider={task.provider} variant="inline" />
+        <span className="ellipsis">{task.title}</span>
+        <Icon name="chevron" size={15} />
+      </button>
+      {preview !== null ? (
+        <>
+          <div className="slink-preview">
+            <RichText text={preview} />
+          </div>
+          <button type="button" className="slink-more" onClick={props.onOpen}>
+            Đọc đầy đủ
+          </button>
+        </>
+      ) : null}
+    </div>
   );
 }
 

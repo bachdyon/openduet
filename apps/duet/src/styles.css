@@ -1453,3 +1453,42 @@ code {
   right: auto;
   left: max(18px, calc(50% - 202px));
 }
+
+.slink-card {
+  margin-top: 10px;
+}
+.slink-card > .slink {
+  margin-top: 0;
+}
+.slink-preview {
+  position: relative;
+  max-height: 15em;
+  overflow: hidden;
+  margin-top: 8px;
+  padding: 2px 0 0 12px;
+  border-left: 3px solid var(--line2);
+  font-size: 15px;
+  color: var(--ink2);
+}
+.slink-preview::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3em;
+  background: linear-gradient(transparent, var(--bubble));
+}
+.slink-preview > :first-child {
+  margin-top: 0;
+}
+.slink-more {
+  margin-top: 6px;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
