@@ -60,26 +60,43 @@ const ACTIVE_RUN = new Set(["preparing", "queued", "starting", "running", "waiti
 type Tab = "chat" | "todo" | "machine";
 
 const clock = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const day = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
 const ago = (iso: string | null) => {
+  if (iso === null) return "";
+  const at = Date.parse(iso);
+  // oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
+  const now = Date.now();
+  const minutes = Math.round((now - at) / 60_000);
+  if (minutes < 1) return "vừa nãy";
+  if (minutes < 60) return `${minutes} phút trước`;
+  if (day.format(at) === day.format(now)) return `lúc ${clock.format(at)}`;
+  const days = Math.max(1, Math.round(minutes / (24 * 60)));
+  return days === 1 ? `hôm qua lúc ${clock.format(at)}` : `${days} ngày trước`;
+};
+
+/** How long a running session has been at it: "vừa nãy" would read as finished. */
+const runningFor = (iso: string | null) => {
   if (iso === null) return "";
   // oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
   const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  if (minutes < 1) return "vừa xong";
-  if (minutes < 60) return `${minutes} phút`;
-  if (minutes < 24 * 60) return `lúc ${clock.format(Date.parse(iso))}`;
-  return `${Math.round(minutes / (24 * 60))} ngày trước`;
+  if (minutes < 1) return "vừa bắt đầu";
+  if (minutes < 60) return `đã ${minutes} phút`;
+  return `từ ${ago(iso)}`;
 };
 
-/** How long a running session has been at it: "vừa xong" would read as finished. */
-const runningFor = (iso: string | null) => {
-  const label = ago(iso);
-  if (label === "vừa xong") return "vừa bắt đầu";
-  if (label.endsWith("phút")) return `đã ${label}`;
-  return label === "" ? "" : `từ ${label}`;
+/** What a sub-session asks leave for, as the push notification says it. */
+const APPROVAL_LABEL: Record<string, string> = {
+  command: "chạy lệnh",
+  "file-read": "đọc file",
+  "file-change": "sửa file",
+  "mcp-elicitation": "dùng công cụ MCP",
+  permission: "quyền truy cập",
 };
+const approvalLabel = (kind: string) => APPROVAL_LABEL[kind] ?? kind;
 
 // Remembers which finished sub-sessions the user has opened, to mark the rest as new.
 const SEEN_KEY = "openduet.seen";
+const LIST_SEEN_KEY = "openduet.sessionsListSeenAt";
 const CHANNEL_KEY = "openduet.channel";
 const loadSeen = (): Record<string, string> => {
   try {
@@ -394,7 +411,12 @@ export function App() {
     // Sent as the user would type it; the secretary's instructions say what a tap means.
     void sendChat(text).catch(() => undefined);
   };
-  const unread = tasks.filter((task) => isUnread(task, seen)).length;
+  // The tab counts sessions that finished since the list was last looked at; rows keep their dot
+  // until opened. Counting every unopened one grew forever, since reports arrive in the chat.
+  const [listSeenAt, setListSeenAt] = useState(() => localStorage.getItem(LIST_SEEN_KEY) ?? "");
+  const unread = tasks.filter(
+    (task) => isUnread(task, seen) && task.completedAt !== null && task.completedAt > listSeenAt,
+  ).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
 
   const openSession = (threadId: string) => {
@@ -595,6 +617,10 @@ export function App() {
               onClick={() => {
                 setOpenTask(null);
                 setSessionsOpen(true);
+                // oxlint-disable-next-line effecttsgo/global-date -- a timestamp kept in the browser, outside an Effect runtime
+                const now = new Date().toISOString();
+                localStorage.setItem(LIST_SEEN_KEY, now);
+                setListSeenAt(now);
               }}
             />
             <TabButton
@@ -1323,7 +1349,7 @@ function ApprovalCard(props: {
   return (
     <div className="ask">
       <h4>
-        {providerName(task.provider)} xin {task.approval.kind}
+        {providerName(task.provider)} xin {approvalLabel(task.approval.kind)}
       </h4>
       <p className="sub">Bạn duyệt thì máy mới làm tiếp.</p>
       {task.approval.detail === null ? null : (
@@ -1996,7 +2022,7 @@ function TodoView(props: {
               : "done";
     const detail =
       task.approval !== null
-        ? `xin ${task.approval.kind}`
+        ? `xin ${approvalLabel(task.approval.kind)}`
         : todos.length > 0
           ? todos[0]!.text
           : task.stuck
@@ -2239,7 +2265,12 @@ function SessionsSheet(props: {
     ],
     [
       "Gần đây",
-      props.tasks.filter((task) => task.status !== "waiting" && task.status !== "running"),
+      props.tasks
+        .filter((task) => task.status !== "waiting" && task.status !== "running")
+        .toSorted(
+          (a, b) =>
+            Date.parse(b.completedAt ?? b.createdAt) - Date.parse(a.completedAt ?? a.createdAt),
+        ),
     ],
   ];
   return (
@@ -2280,7 +2311,7 @@ function SessionsSheet(props: {
                     <small className="ellipsis">
                       {task.projectTitle} ·{" "}
                       {task.approval !== null
-                        ? `xin ${task.approval.kind}`
+                        ? `xin ${approvalLabel(task.approval.kind)}`
                         : task.status === "running"
                           ? `đang làm, ${runningFor(task.startedAt)}`
                           : `${taskLabel(task).toLowerCase()} ${ago(task.completedAt ?? task.startedAt)}`}
