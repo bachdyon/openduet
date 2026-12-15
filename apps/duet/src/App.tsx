@@ -425,6 +425,13 @@ export function App() {
               goTab("chat");
             })
           }
+          onRestart={() =>
+            openChannelSession(channel.id, channel.title, true).then((opened) => {
+              setSessions((current) => ({ ...current, [channel.id]: opened }));
+              setChannelSheet(null);
+              goTab("chat");
+            })
+          }
           onRemove={() =>
             removeChannel(channel.id, channel.projectId).then(() => {
               void refreshChannels();
@@ -1740,6 +1747,7 @@ function ChannelDialog(props: {
   readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
   readonly onClose: () => void;
   readonly onSave: (input: ChannelInput) => Promise<void>;
+  readonly onRestart: () => Promise<void>;
   readonly onRemove: () => Promise<void>;
 }) {
   const { channel } = props;
@@ -1843,6 +1851,19 @@ function ChannelDialog(props: {
             {channel === null ? "Tạo" : "Lưu"}
           </button>
         </div>
+        {channel !== null ? (
+          <button
+            type="button"
+            className="dialog-restart"
+            disabled={busy}
+            onClick={() => run(props.onRestart)}
+          >
+            Bắt đầu phiên mới
+            <small>
+              Thư ký kênh này bắt đầu lại với chỉ dẫn mới nhất. Chat cũ của kênh sẽ không hiện nữa.
+            </small>
+          </button>
+        ) : null}
         {channel !== null ? (
           <button
             type="button"

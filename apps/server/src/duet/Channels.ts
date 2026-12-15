@@ -34,6 +34,8 @@ const ChannelsJson = Schema.Struct({
   hiddenProjects: Schema.Array(Schema.String),
   /** To-dos the user ticked off, by the id the app derives from the report that listed them. */
   doneTodos: Schema.optional(Schema.Array(Schema.String)),
+  /** A channel's secretary thread once the user started it over; absent means the first one. */
+  sessions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 type ChannelsState = typeof ChannelsJson.Type;
 
@@ -72,6 +74,8 @@ export class DuetChannels extends Context.Service<
       readonly id: string;
       readonly done: boolean;
     }) => Effect.Effect<void>;
+    readonly sessionOf: (channelId: string) => Effect.Effect<string | undefined>;
+    readonly setSession: (channelId: string, threadId: string) => Effect.Effect<void>;
   }
 >()("t3/duet/Channels/DuetChannels") {}
 
@@ -189,7 +193,27 @@ const make = Effect.gen(function* () {
     yield* persist;
   });
 
-  return { list, save, remove, setTodoDone } satisfies DuetChannels["Service"];
+  const sessionOf = (channelId: string) =>
+    Ref.get(state).pipe(Effect.map((current) => current.sessions?.[channelId]));
+  const setSession = Effect.fn("DuetChannels.setSession")(function* (
+    channelId: string,
+    threadId: string,
+  ) {
+    yield* Ref.update(state, (current) => ({
+      ...current,
+      sessions: { ...current.sessions, [channelId]: threadId },
+    }));
+    yield* persist;
+  });
+
+  return {
+    list,
+    save,
+    remove,
+    setTodoDone,
+    sessionOf,
+    setSession,
+  } satisfies DuetChannels["Service"];
 });
 
 export const layer = Layer.effect(DuetChannels, make);

@@ -106,8 +106,13 @@ export async function saveChannel(input: ChannelInput): Promise<StoredChannel> {
 }
 
 /** The channel's own secretary session, which the server opens the first time it is used. */
-export async function openChannelSession(id: string, title: string): Promise<string> {
-  const response = await postJson("/api/duet/channels/session", { id, title });
+/** `fresh` starts the channel's secretary over in a new session. */
+export async function openChannelSession(
+  id: string,
+  title: string,
+  fresh = false,
+): Promise<string> {
+  const response = await postJson("/api/duet/channels/session", { id, title, fresh });
   if (!response.ok) throw new Error("Chưa mở được phiên của kênh");
   return ((await response.json()) as { threadId: string }).threadId;
 }

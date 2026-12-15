@@ -183,9 +183,10 @@ const channelSessionRoute = HttpRouter.add(
         Schema.Struct({
           id: Schema.String.check(Schema.isMaxLength(120)),
           title: Schema.String.check(Schema.isMaxLength(80)),
+          fresh: Schema.optional(Schema.Boolean),
         }),
       );
-      const threadId = yield* ensureChannelSession(input.id, input.title);
+      const threadId = yield* ensureChannelSession(input.id, input.title, input.fresh ?? false);
       return HttpServerResponse.jsonUnsafe({ threadId });
     }).pipe(
       Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest }),

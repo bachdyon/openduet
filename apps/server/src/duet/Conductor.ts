@@ -25,6 +25,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { DuetChannels } from "./Channels.ts";
 import { CONDUCTOR_AGENTS_MD, CONDUCTOR_CLAUDE_MD } from "./conductorInstructions.ts";
 
 export const DUET_HOME_PROJECT_ID = ProjectId.make("openduet-home");
@@ -188,13 +189,24 @@ export const start = ensureMainSession().pipe(
 );
 
 /** The channel's own secretary session, created on first use; returns its thread id. */
+/** `fresh` starts the channel's secretary over in a new thread, with the current instructions. */
 export const ensureChannelSession = Effect.fn("DuetConductor.ensureChannelSession")(function* (
   channelId: string,
   title: string,
+  fresh = false,
 ) {
   const threads = yield* ThreadManagement.ThreadManagementService;
-  const threadId = channelThreadId(channelId);
-  if ((yield* threads.getThreadShell(threadId)) !== null) return threadId;
+  const channels = yield* DuetChannels;
+  const current = (yield* channels.sessionOf(channelId)) ?? channelThreadId(channelId);
+  if (!fresh && (yield* threads.getThreadShell(ThreadId.make(current))) !== null) {
+    return ThreadId.make(current);
+  }
+  const threadId = fresh
+    ? ThreadId.make(
+        `${channelThreadId(channelId)}--${DateTime.toEpochMillis(yield* DateTime.now).toString(36)}`,
+      )
+    : ThreadId.make(current);
+  if (fresh) yield* channels.setSession(channelId, threadId);
   const projectId = yield* ensureMainSession();
   yield* launchConductor(projectId, threadId, `openduet · ${title}`);
   yield* Effect.logInfo("openduet channel session created", { threadId });
