@@ -102,3 +102,17 @@ vp -C apps/duet build
 - Chưa thử: bấm Duyệt (Claude không được tự duyệt quyền thay người dùng), thông báo đẩy thật
   (trình duyệt tích hợp chặn quyền thông báo) — cần thử trên điện thoại.
 - Phiên phụ giao trước khi có heartbeat sẽ không có thẻ (heartbeat nhận ra phiên phụ qua tin nhắn đầu tiên của nó).
+
+## Chạy nền cho điện thoại (từ 2026-12-16)
+
+Server dùng cho điện thoại chạy thành dịch vụ đăng nhập của macOS (`com.bachdyon.openduet`), không chạy
+trong app Claude nữa: app Claude khởi động lại hay đóng phiên là server tắt theo.
+
+```bash
+scripts/openduet/service.sh status
+```
+
+- Các lệnh: `install`, `uninstall`, `restart`, `status`, `log`. Log ở `.t3/dev/logs/service.log`.
+- Dịch vụ chạy `vp run dev --share --home-dir .t3/dev`, tự bật khi đăng nhập, tự chạy lại nếu tắt.
+- Đừng bật thêm preview `openduet-share` hay `openduet-dev` trong app Claude: cổng 5733 đã có dịch vụ giữ.
+  Sửa code server thì server dev tự nạp lại; cần khởi động lại hẳn thì dùng `restart`.
