@@ -217,7 +217,15 @@ export function App() {
     [projection],
   );
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
-  const questions = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
+  // A question answered by message stays "pending" after its run ends; once the user has written
+  // anything since, it is moot, and showing it would hide that the secretary is working.
+  const lastAuthored = messages.findLast((message) => message.authored)?.at ?? 0;
+  const questions =
+    projection === null
+      ? []
+      : derivePendingThreadRequests(projection).userInputs.filter(
+          (request) => !request.dismissible || Date.parse(request.createdAt) > lastAuthored,
+        );
   const channels = buildChannels(tasks, questions.length, stored);
   const channel = channels.find((candidate) => candidate.id === channelId) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
