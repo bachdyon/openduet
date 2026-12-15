@@ -831,12 +831,13 @@ function ChatView(props: {
 }) {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
-  // A channel shows the sub-sessions its own secretary launched, and a project channel also the
-  // project's other ones.
+  // The chat shows only what this channel's secretary launched, in this session or one it replaced
+  // (`<base>--<suffix>`): another channel's session in the same project would read as left over.
+  const secretaryBase = props.threadId?.split("--")[0];
   const ownsTask = (task: DuetTask) =>
     isMain ||
-    task.parent === props.threadId ||
-    (channel.projectId !== null && task.projectId === channel.projectId);
+    (secretaryBase !== undefined &&
+      (task.parent === secretaryBase || task.parent.startsWith(`${secretaryBase}--`)));
   const items = buildTimeline(props.messages, tasks, props.threadId);
   // Suggestions sit under the latest reply only, and go once the user has asked for something new.
   const lastItem = items.at(-1);
