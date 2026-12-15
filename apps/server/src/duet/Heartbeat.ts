@@ -92,8 +92,23 @@ export class DuetHeartbeat extends Context.Service<
     readonly taskMessages: (
       threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<DuetTaskMessage> | null>;
+    /**
+     * Tells a new secretary session where its channel's notes are. With `remember` it also gets
+     * those notes and the recent chat of the first of `carryFrom` that has any (the session just
+     * replaced may itself have been a blank start); without, the notes are cleared.
+     */
+    readonly briefSession: (input: {
+      readonly to: ThreadId;
+      readonly memoryFile: string;
+      readonly remember: boolean;
+      readonly carryFrom: ReadonlyArray<ThreadId>;
+    }) => Effect.Effect<void>;
   }
 >()("t3/duet/Heartbeat/DuetHeartbeat") {}
+
+// Enough of the old chat to pick up where it left off, small enough not to crowd the new session.
+const CARRY_MESSAGES = 40;
+const CARRY_MESSAGE_CHARS = 1_500;
 
 const TrackedJson = Schema.Array(
   Schema.Struct({
@@ -664,7 +679,82 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return { start, listTasks, taskMessages } satisfies DuetHeartbeat["Service"];
+  const recentChat = Effect.fn("DuetHeartbeat.recentChat")(function* (
+    candidates: ReadonlyArray<ThreadId>,
+  ) {
+    for (const candidate of candidates) {
+      const { messages } = yield* threads.getThreadRecords(candidate, ["messages"]);
+      if (!messages.some((message) => message.createdBy === "user")) continue;
+      const lines = messages
+        .filter((message) => message.role !== "system" && message.text.trim() !== "")
+        .slice(-CARRY_MESSAGES)
+        .map((message) => {
+          const who =
+            message.role === "assistant"
+              ? "Thư ký"
+              : message.createdBy === "user"
+                ? "Người dùng"
+                : "Hệ thống";
+          const text = message.text.trim();
+          return `${who}: ${text.length > CARRY_MESSAGE_CHARS ? `${text.slice(0, CARRY_MESSAGE_CHARS)}…` : text}`;
+        });
+      return { from: candidate, text: lines.join("\n\n") };
+    }
+    return null;
+  });
+
+  const briefSession = Effect.fn("DuetHeartbeat.briefSession")(
+    function* (input: {
+      readonly to: ThreadId;
+      readonly memoryFile: string;
+      readonly remember: boolean;
+      readonly carryFrom: ReadonlyArray<ThreadId>;
+    }) {
+      yield* fileSystem.makeDirectory(path.dirname(input.memoryFile), { recursive: true });
+      if (!input.remember) {
+        yield* fileSystem.remove(input.memoryFile, { force: true });
+      }
+      const notes = input.remember
+        ? (yield* fileSystem
+            .readFileString(input.memoryFile)
+            .pipe(Effect.orElseSucceed(() => ""))).trim()
+        : "";
+      const chat = input.remember ? yield* recentChat(input.carryFrom) : null;
+      const parts = [
+        `Sổ nhớ của kênh này là file ${input.memoryFile}. Ghi vào đó theo mục "Sổ nhớ" trong chỉ dẫn.`,
+      ];
+      if (notes !== "") parts.push(`Sổ nhớ hiện có:\n\n${notes}`);
+      if (chat !== null) {
+        parts.push(
+          `Đoạn chat gần nhất của phiên thư ký trước (threadId ${chat.from}; đọc thêm bằng t3_thread_read nếu cần, cả các phiên phụ nó đã giao):\n\n${chat.text}`,
+        );
+      }
+      parts.push(
+        notes === "" && chat === null
+          ? "Đây là phiên mới, chưa có gì để nhớ. Chào người dùng bằng một câu ngắn rằng bạn sẵn sàng."
+          : "Đây là phiên mới, người dùng muốn bạn nhớ việc cũ. Viết lại sổ nhớ cho đủ, rồi trả lời người dùng bằng bản tóm tắt ngắn những gì bạn nhớ: việc đang làm, đã quyết gì, còn dở gì, phiên phụ nào đang chạy. Không kèm đề xuất.",
+      );
+      yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`openduet:brief:${input.to}`),
+        threadId: input.to,
+        messageId: MessageId.make(`openduet:brief:${input.to}`),
+        text: parts.join("\n\n"),
+        notification: {
+          source: { kind: "system" },
+          outcome: "updated",
+          summary: "New secretary session",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+    },
+    Effect.catchCause((cause) => Effect.logWarning("briefing openduet session failed", { cause })),
+  );
+
+  return { start, listTasks, taskMessages, briefSession } satisfies DuetHeartbeat["Service"];
 });
 
 export const layer = Layer.effect(DuetHeartbeat, make);

@@ -189,6 +189,20 @@ export const start = ensureMainSession().pipe(
 );
 
 /** The channel's own secretary session, created on first use; returns its thread id. */
+/** The secretary's own notes for a channel, which outlive its sessions. */
+export const channelMemoryFile = Effect.fn("DuetConductor.channelMemoryFile")(function* (
+  channelId: string,
+) {
+  const config = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  return path.join(
+    config.baseDir,
+    "duet-home",
+    "memory",
+    `${channelId.replace(/[^\w-]/g, "-")}.md`,
+  );
+});
+
 /** `fresh` starts the channel's secretary over in a new thread, with the current instructions. */
 export const ensureChannelSession = Effect.fn("DuetConductor.ensureChannelSession")(function* (
   channelId: string,
@@ -199,7 +213,7 @@ export const ensureChannelSession = Effect.fn("DuetConductor.ensureChannelSessio
   const channels = yield* DuetChannels;
   const current = (yield* channels.sessionOf(channelId)) ?? channelThreadId(channelId);
   if (!fresh && (yield* threads.getThreadShell(ThreadId.make(current))) !== null) {
-    return ThreadId.make(current);
+    return { threadId: ThreadId.make(current), created: false };
   }
   const threadId = fresh
     ? ThreadId.make(
@@ -210,5 +224,5 @@ export const ensureChannelSession = Effect.fn("DuetConductor.ensureChannelSessio
   const projectId = yield* ensureMainSession();
   yield* launchConductor(projectId, threadId, `openduet · ${title}`);
   yield* Effect.logInfo("openduet channel session created", { threadId });
-  return threadId;
+  return { threadId, created: true };
 });

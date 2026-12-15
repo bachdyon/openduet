@@ -12,7 +12,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
-import { ensureChannelSession } from "./Conductor.ts";
+import { channelMemoryFile, channelThreadId, ensureChannelSession } from "./Conductor.ts";
 import { DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
@@ -184,9 +184,33 @@ const channelSessionRoute = HttpRouter.add(
           id: Schema.String.check(Schema.isMaxLength(120)),
           title: Schema.String.check(Schema.isMaxLength(80)),
           fresh: Schema.optional(Schema.Boolean),
+          /** With `fresh`: the new session gets the old one's recent conversation. */
+          remember: Schema.optional(Schema.Boolean),
         }),
       );
-      const threadId = yield* ensureChannelSession(input.id, input.title, input.fresh ?? false);
+      const channels = yield* DuetChannels;
+      const previous = input.fresh === true ? yield* channels.sessionOf(input.id) : undefined;
+      const { threadId, created } = yield* ensureChannelSession(
+        input.id,
+        input.title,
+        input.fresh ?? false,
+      );
+      if (created) {
+        const heartbeat = yield* DuetHeartbeat;
+        const remember = input.fresh !== true || input.remember === true;
+        yield* heartbeat.briefSession({
+          to: threadId,
+          memoryFile: yield* channelMemoryFile(input.id),
+          remember,
+          carryFrom:
+            input.fresh === true && remember
+              ? [
+                  ...(previous === undefined ? [] : [ThreadId.make(previous)]),
+                  channelThreadId(input.id),
+                ]
+              : [],
+        });
+      }
       return HttpServerResponse.jsonUnsafe({ threadId });
     }).pipe(
       Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest }),

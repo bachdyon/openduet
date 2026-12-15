@@ -363,8 +363,8 @@ export function App() {
           busy={busy}
           onMenu={() => setDrawer(true)}
           onChannelInfo={() => setChannelSheet("edit")}
-          onRestart={() =>
-            openChannelSession(channel.id, channel.title, true).then((opened) => {
+          onRestart={(mode) =>
+            openChannelSession(channel.id, channel.title, mode).then((opened) => {
               setSessions((current) => ({ ...current, [channel.id]: opened }));
             })
           }
@@ -632,14 +632,17 @@ function TabButton(props: {
 }
 
 // The round button at the top right, apart from the channel's title; its items open in a menu.
-function MoreMenu(props: {
-  readonly items: ReadonlyArray<{
-    readonly label: string;
-    readonly detail?: string;
-    readonly run: () => Promise<void>;
-  }>;
-}) {
+interface MenuItem {
+  readonly label: string;
+  readonly detail?: string;
+  readonly run?: () => Promise<void>;
+  /** Opens a second step listing these instead of running. */
+  readonly choices?: ReadonlyArray<MenuItem>;
+}
+
+function MoreMenu(props: { readonly items: ReadonlyArray<MenuItem> }) {
   const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<MenuItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
     <>
@@ -650,6 +653,7 @@ function MoreMenu(props: {
         aria-expanded={open}
         onClick={() => {
           setError(null);
+          setStep(null);
           setOpen(!open);
         }}
       >
@@ -668,18 +672,23 @@ function MoreMenu(props: {
             onClick={() => setOpen(false)}
           />
           <div className="more-menu" role="menu">
-            {props.items.map((item) => (
+            {step === null ? null : <p className="more-title">{step.label}</p>}
+            {(step?.choices ?? props.items).map((item) => (
               <button
                 key={item.label}
                 type="button"
                 role="menuitem"
-                onClick={() =>
-                  void item.run().then(
+                onClick={() => {
+                  if (item.choices !== undefined) {
+                    setStep(item);
+                    return;
+                  }
+                  void item.run?.().then(
                     () => setOpen(false),
                     (cause: unknown) =>
                       setError(cause instanceof Error ? cause.message : "Chưa làm được"),
-                  )
-                }
+                  );
+                }}
               >
                 <b>{item.label}</b>
                 {item.detail === undefined ? null : <small>{item.detail}</small>}
@@ -728,7 +737,7 @@ function ChatView(props: {
   readonly onMenu: () => void;
   readonly onChannelInfo: () => void;
   /** Starts the channel's secretary over in a new session. */
-  readonly onRestart: () => Promise<void>;
+  readonly onRestart: (mode: "blank" | "remember") => Promise<void>;
   readonly onOpenTask: (threadId: string) => void;
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
   readonly currentTodos: ReadonlySet<string>;
@@ -821,8 +830,18 @@ function ChatView(props: {
               { label: "Sửa kênh", run: async () => props.onChannelInfo() },
               {
                 label: "Bắt đầu phiên mới",
-                detail: "Thư ký kênh bắt đầu lại với chỉ dẫn mới nhất. Chat cũ sẽ không hiện nữa.",
-                run: props.onRestart,
+                choices: [
+                  {
+                    label: "Nhớ việc cũ",
+                    detail: "Thư ký mới đọc sổ nhớ và chat gần đây rồi làm tiếp.",
+                    run: () => props.onRestart("remember"),
+                  },
+                  {
+                    label: "Bắt đầu trắng",
+                    detail: "Thư ký mới không nhớ gì, sổ nhớ của kênh bị xoá.",
+                    run: () => props.onRestart("blank"),
+                  },
+                ],
               },
             ]}
           />

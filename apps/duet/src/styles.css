@@ -1548,3 +1548,10 @@ code {
   font-size: 13px;
   color: var(--ink3);
 }
+
+.more-title {
+  margin: 8px 14px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink3);
+}
