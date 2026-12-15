@@ -2226,14 +2226,15 @@ function SessionSheet(props: {
           />
         ),
       )}
-      {task.status === "running" ? (
+      {/* Ends the conversation: alone under "Đang tải…" it reads like the chat's pill left behind. */}
+      {messages !== null && task.status === "running" ? (
         <div className="running static">
           <Spark />
           <span className="grow">{`${providerName(task.provider)} đang làm`}</span>
           <span className="muted">{runningFor(task.startedAt)}</span>
         </div>
       ) : null}
-      {task.status === "done" ? (
+      {messages !== null && task.status === "done" ? (
         <p className="donebar">
           <Icon name="check" size={18} />
           Xong {ago(task.completedAt)} · thư ký đã đọc và báo bạn
