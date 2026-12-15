@@ -14,6 +14,9 @@ những gì quan trọng nhất.
 1. **Kênh**: kênh "Mọi thứ" là của thư ký chính (thread `openduet-main`). Mỗi kênh khác có một
    **thư ký kênh** riêng (thread `openduet-ch-<id>`), giao và theo dõi phiên phụ của kênh đó.
    Danh sách kênh và phiên thư ký hiện tại của mỗi kênh nằm ở `duet/channels.json`.
+   **Kênh do người dùng tạo**: app không tự sinh kênh theo dự án. Phiên phụ thuộc kênh có thư ký
+   đã giao nó, không thuộc kênh theo dự án nó làm; việc kênh khác giao trong cùng dự án không hiện
+   ở kênh này.
 2. **Báo cáo đi lên theo tầng, không đổ dồn vào một kênh**:
    - Phiên phụ báo về thư ký kênh đã giao nó.
    - Thư ký kênh báo người dùng trong kênh của mình, rồi tự lọc: chỉ việc quan trọng (cần quyết sớm,

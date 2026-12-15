@@ -176,6 +176,7 @@ export function launchedBy(channelId: string, task: DuetTask): boolean {
   return task.parent === base || task.parent.startsWith(`${base}--`);
 }
 
+/** "Mọi thứ" first, then only the channels the user made: a project is never a channel on its own. */
 export function buildChannels(
   tasks: ReadonlyArray<DuetTask>,
   mainQuestions: number,
@@ -183,64 +184,31 @@ export function buildChannels(
 ): ReadonlyArray<Channel> {
   const approvals = (list: ReadonlyArray<DuetTask>) =>
     list.filter((task) => task.approval !== null).length;
-  const byProject = new Map<string, Array<DuetTask>>();
-  for (const task of tasks) {
-    const list = byProject.get(task.projectId) ?? [];
-    list.push(task);
-    byProject.set(task.projectId, list);
-  }
-  const recent = (list: ReadonlyArray<DuetTask>) =>
-    list.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const projectSubtitle = (channelId: string, list: ReadonlyArray<DuetTask>) => {
-    if (list.length === 0) return "Chưa có việc nào";
-    // Counted as the chat shows them: another channel's work in this project is not running here.
-    const running = list.filter(
-      (task) => task.status === "running" && launchedBy(channelId, task),
-    ).length;
-    if (running > 0) return `${running} việc đang làm`;
-    return `${list[0]!.title} · ${TASK_STATUS[list[0]!.status].toLowerCase()}`;
-  };
-
-  const storedById = new Map(stored.channels.map((channel) => [channel.id, channel]));
   const projectTitles = new Map(stored.projects.map((project) => [project.id, project.title]));
-  const channels: Array<Channel & { readonly at: number }> = [];
-  const seen = new Set<string>();
-  for (const [projectId, list] of byProject) {
-    if (stored.hiddenProjects.includes(projectId)) continue;
-    const sorted = recent(list);
-    const id = `project:${projectId}`;
-    const saved = storedById.get(id);
-    seen.add(id);
-    channels.push({
-      id,
-      projectId,
-      projectTitle: sorted[0]!.projectTitle,
-      title: saved?.title ?? sorted[0]!.projectTitle,
-      icon: saved?.icon ?? "",
-      purpose: saved?.purpose ?? "",
-      aliases: saved?.aliases ?? [],
-      subtitle: projectSubtitle(id, sorted),
-      attention: approvals(sorted),
-      at: Date.parse(sorted[0]!.createdAt),
-    });
-  }
-  for (const channel of stored.channels) {
-    if (seen.has(channel.id)) continue;
-    const projectTitle =
-      channel.projectId === null ? null : (projectTitles.get(channel.projectId) ?? null);
-    channels.push({
+  const channels = stored.channels.map((channel) => {
+    const own = tasks
+      .filter((task) => launchedBy(channel.id, task))
+      .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const running = own.filter((task) => task.status === "running").length;
+    const latest = own[0];
+    return {
       ...channel,
-      projectTitle,
+      projectTitle:
+        channel.projectId === null ? null : (projectTitles.get(channel.projectId) ?? null),
       subtitle:
-        channel.purpose !== ""
-          ? channel.purpose
-          : channel.projectId === null
-            ? "Chủ đề"
-            : projectSubtitle(channel.id, []),
-      attention: 0,
-      at: Date.parse(channel.createdAt),
-    });
-  }
+        running > 0
+          ? `${running} việc đang làm`
+          : channel.purpose !== ""
+            ? channel.purpose
+            : latest !== undefined
+              ? `${latest.title} · ${TASK_STATUS[latest.status].toLowerCase()}`
+              : channel.projectId === null
+                ? "Chủ đề"
+                : "Chưa có việc nào",
+      attention: approvals(own),
+      at: Math.max(Date.parse(channel.createdAt), latest ? Date.parse(latest.createdAt) : 0),
+    };
+  });
   return [
     {
       id: MAIN_CHANNEL_ID,
