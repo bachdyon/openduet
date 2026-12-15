@@ -1,4 +1,4 @@
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
 import {
   derivePendingThreadRequests,
   type ThreadPendingUserInput,
@@ -18,6 +18,7 @@ import {
   fetchProviders,
   fetchTaskMessages,
   fetchTasks,
+  openChannelSession,
   type PushState,
   removeChannel,
   saveChannel,
@@ -28,6 +29,7 @@ import {
   connect,
   type DuetConnection,
   isSignedIn,
+  MAIN_THREAD_ID,
   redeemPairingToken,
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
@@ -78,8 +80,13 @@ const isUnread = (task: DuetTask, seen: Record<string, string>) =>
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out">("checking");
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
-  const [projection, setProjection] = useState<OrchestrationV2ThreadProjection | null>(null);
+  const [view, setView] = useState<{
+    readonly threadId: string;
+    readonly projection: OrchestrationV2ThreadProjection | null;
+  } | null>(null);
   const [connection, setConnection] = useState<DuetConnection | null>(null);
+  // Channel id to its secretary session, as the server opened it.
+  const [sessions, setSessions] = useState<Record<string, string>>({});
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
   const [tab, setTab] = useState<Tab>("chat");
@@ -88,6 +95,7 @@ export function App() {
   );
   const setChannelKey = (id: string) => {
     localStorage.setItem(CHANNEL_KEY, id);
+    if (id !== channelKey) setView(null);
     setChannelKeyState(id);
   };
   const [drawer, setDrawer] = useState(false);
@@ -106,20 +114,16 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
-    let opened: DuetConnection | null = null;
     void redeemPairingToken()
       .then(isSignedIn)
       .then((signedIn) => {
         if (cancelled) return;
         setAuth(signedIn ? "in" : "out");
         if (!signedIn) return;
-        opened = connect({ onState: setProjection, onStatus: setStatus });
-        setConnection(opened);
         void currentPushState().then(setPush);
       });
     return () => {
       cancelled = true;
-      opened?.close();
     };
   }, []);
 
@@ -159,6 +163,7 @@ export function App() {
     };
   }, [signedIn]);
 
+  const projection = view?.projection ?? null;
   const messages = useMemo<ReadonlyArray<MainMessage>>(
     () =>
       (projection?.messages ?? [])
@@ -178,7 +183,49 @@ export function App() {
   const channels = buildChannels(tasks, questions.length, stored);
   const channel = channels.find((candidate) => candidate.id === channelKey) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
-  const { todos, reported, summaries, questionChannelIds } = buildTodos(messages, tasks, channels);
+  const { todos, reported, summaries } = buildTodos(messages, tasks);
+
+  // Each channel talks to its own secretary session; the server opens it the first time.
+  const channelTitle = channel.title;
+  const threadId = channel.id === MAIN_CHANNEL_ID ? MAIN_THREAD_ID : sessions[channel.id];
+  useEffect(() => {
+    if (!signedIn || threadId !== undefined) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const open = () => {
+      openChannelSession(channel.id, channelTitle).then(
+        (opened) => {
+          if (!stopped) setSessions((current) => ({ ...current, [channel.id]: opened }));
+        },
+        () => {
+          // oxlint-disable-next-line effecttsgo/global-timers -- a React retry while the server's providers start, outside an Effect runtime
+          if (!stopped) timer = setTimeout(open, 5_000);
+        },
+      );
+    };
+    open();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [signedIn, threadId, channel.id, channelTitle]);
+
+  useEffect(() => {
+    if (threadId === undefined) return;
+    // The connection reaches state through its callbacks, which arrive after connect returns.
+    let opened: DuetConnection | null = null;
+    opened = connect(ThreadId.make(threadId), {
+      onState: (projection) => setView({ threadId, projection }),
+      onStatus: (next) => {
+        setStatus(next);
+        if (opened !== null) setConnection(opened);
+      },
+    });
+    return () => {
+      opened?.close();
+      setConnection(null);
+    };
+  }, [threadId]);
   const doneTodos = new Set(stored.doneTodos);
   const openTodos = todos.filter((todo) => !doneTodos.has(todo.id));
   const toggleTodo = (id: string) => {
@@ -255,7 +302,6 @@ export function App() {
           channel={channel}
           messages={messages}
           questions={questions}
-          questionChannelIds={questionChannelIds}
           todos={todos}
           doneTodos={doneTodos}
           reported={reported}
@@ -541,7 +587,7 @@ function ChatView(props: {
   const isMain = channel.id === MAIN_CHANNEL_ID;
   const ownsTask = (task: DuetTask) =>
     isMain || (channel.projectId !== null && task.projectId === channel.projectId);
-  const items = buildTimeline(props.messages, tasks, channel);
+  const items = buildTimeline(props.messages, tasks);
   const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
   const running = tasks.filter((task) => task.status === "running" && ownsTask(task));
   const [farFromEnd, setFarFromEnd] = useState(false);
@@ -619,7 +665,7 @@ function ChatView(props: {
           <p className="empty">
             {isMain
               ? "Nhắn việc cần làm, ví dụ: “sửa lỗi đăng nhập trong repo shop-api”."
-              : `Kênh ${channel.title} còn trống. Nhắn ở đây, thư ký sẽ biết bạn đang nói về ${channel.title}.`}
+              : `Kênh ${channel.title} còn trống. Kênh có thư ký riêng, chỉ lo việc của ${channel.title}.`}
           </p>
         ) : null}
         {items.map((item) => {
@@ -1011,7 +1057,6 @@ function TodoView(props: {
   readonly channel: Channel;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
-  readonly questionChannelIds: ReadonlyArray<string>;
   readonly todos: ReadonlyArray<Todo>;
   readonly doneTodos: ReadonlySet<string>;
   readonly reported: ReadonlySet<string>;
@@ -1031,7 +1076,7 @@ function TodoView(props: {
   // reports on.
   const inChannel = new Set<string>();
   if (!isMain) {
-    for (const item of buildTimeline(props.messages, props.tasks, channel)) {
+    for (const item of buildTimeline(props.messages, props.tasks)) {
       if (item.kind !== "assistant") continue;
       if (item.task !== null) inChannel.add(item.task.threadId);
       for (const launched of item.launched) inChannel.add(launched.threadId);
@@ -1081,10 +1126,8 @@ function TodoView(props: {
         range === "all" || row.state === "need" || row.state === "run" || row.at >= startOfDay,
     )
     .toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need") || b.at - a.at);
-  const questions = isMain || props.questionChannelIds.includes(channel.id) ? props.questions : [];
-  const chatTodos = openTodos.filter(
-    (todo) => todo.task === null && (isMain || todo.channelIds.includes(channel.id)),
-  );
+  const questions = props.questions;
+  const chatTodos = openTodos.filter((todo) => todo.task === null);
 
   const todoCard = (todos: ReadonlyArray<Todo>) => (
     <div className="work-card">

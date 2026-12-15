@@ -12,6 +12,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
+import { ensureChannelSession } from "./Conductor.ts";
 import { DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
@@ -172,6 +173,31 @@ const removeChannelRoute = HttpRouter.add(
   ),
 );
 
+const channelSessionRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/channels/session",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const input = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({
+          id: Schema.String.check(Schema.isMaxLength(120)),
+          title: Schema.String.check(Schema.isMaxLength(80)),
+        }),
+      );
+      const threadId = yield* ensureChannelSession(input.id, input.title);
+      return HttpServerResponse.jsonUnsafe({ threadId });
+    }).pipe(
+      Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest }),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("opening openduet channel session failed", { cause }).pipe(
+          Effect.as(HttpServerResponse.text("Unavailable", { status: 503 })),
+        ),
+      ),
+    ),
+  ),
+);
+
 const todoDoneRoute = HttpRouter.add(
   "POST",
   "/api/duet/todos/done",
@@ -190,6 +216,7 @@ const todoDoneRoute = HttpRouter.add(
 
 export const routes = Layer.mergeAll(
   channelsRoute,
+  channelSessionRoute,
   todoDoneRoute,
   saveChannelRoute,
   removeChannelRoute,

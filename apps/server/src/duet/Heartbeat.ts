@@ -30,7 +30,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
-import { DUET_MAIN_THREAD_ID } from "./Conductor.ts";
+import { isConductorThread } from "./Conductor.ts";
 import { DuetPush, type PushMessage } from "./Push.ts";
 
 const STUCK_AFTER = Duration.minutes(10);
@@ -82,13 +82,20 @@ export class DuetHeartbeat extends Context.Service<
 >()("t3/duet/Heartbeat/DuetHeartbeat") {}
 
 const TrackedJson = Schema.Array(
-  Schema.Struct({ threadId: Schema.String, trackedAt: Schema.Number }),
+  Schema.Struct({
+    threadId: Schema.String,
+    trackedAt: Schema.Number,
+    // Absent in files written before channels had their own sessions: the main session.
+    parent: Schema.optionalKey(Schema.String),
+  }),
 );
 
 const encodeTracked = Schema.encodeEffect(Schema.fromJsonString(TrackedJson));
 
 interface Tracked {
   readonly trackedAt: number;
+  /** The secretary session that launched it, which its questions and reports go back to. */
+  readonly parent: ThreadId;
   lastActivityAt: number;
   stuckNotified: boolean;
 }
@@ -143,12 +150,21 @@ const make = Effect.gen(function* () {
   const tracked = new Map<ThreadId, Tracked>(
     loaded.map((entry) => [
       ThreadId.make(entry.threadId),
-      { trackedAt: entry.trackedAt, lastActivityAt: startedAt, stuckNotified: false },
+      {
+        trackedAt: entry.trackedAt,
+        parent: ThreadId.make(entry.parent ?? "openduet-main"),
+        lastActivityAt: startedAt,
+        stuckNotified: false,
+      },
     ]),
   );
   const saveTracked = Effect.suspend(() =>
     encodeTracked(
-      [...tracked].map(([threadId, entry]) => ({ threadId, trackedAt: entry.trackedAt })),
+      [...tracked].map(([threadId, entry]) => ({
+        threadId,
+        trackedAt: entry.trackedAt,
+        parent: entry.parent,
+      })),
     ),
   ).pipe(
     Effect.flatMap((text) => fileSystem.writeFileString(trackedFile, text)),
@@ -199,6 +215,7 @@ const make = Effect.gen(function* () {
     );
 
   const onMainRunEnded = Effect.fn("DuetHeartbeat.onMainRunEnded")(function* (
+    conductor: ThreadId,
     run: OrchestrationV2Run,
     scope: Scope.Scope,
   ) {
@@ -211,7 +228,7 @@ const make = Effect.gen(function* () {
       return;
     }
     if (run.status !== "completed") return;
-    const { messages } = yield* threads.getThreadRecords(DUET_MAIN_THREAD_ID, ["messages"]);
+    const { messages } = yield* threads.getThreadRecords(conductor, ["messages"]);
     const reply = messages.findLast(
       (message) => message.role === "assistant" && message.runId === run.id && !message.streaming,
     );
@@ -220,10 +237,11 @@ const make = Effect.gen(function* () {
   });
 
   const onMainRequest = Effect.fn("DuetHeartbeat.onMainRequest")(function* (
+    conductor: ThreadId,
     request: OrchestrationV2RuntimeRequest,
     scope: Scope.Scope,
   ) {
-    const { turnItems } = yield* threads.getThreadRecords(DUET_MAIN_THREAD_ID, ["turnItems"]);
+    const { turnItems } = yield* threads.getThreadRecords(conductor, ["turnItems"]);
     const item = turnItems.findLast(
       (candidate) => candidate.type === "user_input_request" && candidate.requestId === request.id,
     );
@@ -242,6 +260,7 @@ const make = Effect.gen(function* () {
 
   const onSubSessionRequest = Effect.fn("DuetHeartbeat.onSubSessionRequest")(function* (
     threadId: ThreadId,
+    parent: ThreadId,
     request: OrchestrationV2RuntimeRequest,
     scope: Scope.Scope,
   ) {
@@ -265,7 +284,7 @@ const make = Effect.gen(function* () {
     yield* engine.dispatch({
       type: "message.dispatch",
       commandId: CommandId.make(`openduet:sub-question:${key}`),
-      threadId: DUET_MAIN_THREAD_ID,
+      threadId: parent,
       messageId: MessageId.make(`openduet:sub-question:${key}`),
       text: `Phiên phụ "${title}" đang hỏi. Đọc bằng t3_pending_request action read, threadId ${threadId}, requestId ${request.id}. Nếu câu trả lời đã rõ từ đề bài hoặc ý người dùng thì trả lời bằng action respond; nếu không, hỏi người dùng bằng câu hỏi có lựa chọn rồi trả lời giúp.`,
       notification: {
@@ -287,18 +306,25 @@ const make = Effect.gen(function* () {
     const now = yield* nowMillis;
     if (
       event.type === "message.updated" &&
-      event.payload.senderThreadId === DUET_MAIN_THREAD_ID &&
-      event.threadId !== DUET_MAIN_THREAD_ID &&
+      event.payload.senderThreadId !== undefined &&
+      event.payload.senderThreadId !== null &&
+      isConductorThread(event.payload.senderThreadId) &&
+      !isConductorThread(event.threadId) &&
       !tracked.has(event.threadId)
     ) {
-      tracked.set(event.threadId, { trackedAt: now, lastActivityAt: now, stuckNotified: false });
+      tracked.set(event.threadId, {
+        trackedAt: now,
+        parent: event.payload.senderThreadId,
+        lastActivityAt: now,
+        stuckNotified: false,
+      });
       yield* saveTracked;
       return;
     }
-    if (event.threadId === DUET_MAIN_THREAD_ID) {
-      if (event.type === "run.updated") yield* onMainRunEnded(event.payload, scope);
+    if (isConductorThread(event.threadId)) {
+      if (event.type === "run.updated") yield* onMainRunEnded(event.threadId, event.payload, scope);
       if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
-        yield* onMainRequest(event.payload, scope);
+        yield* onMainRequest(event.threadId, event.payload, scope);
       }
       return;
     }
@@ -307,7 +333,7 @@ const make = Effect.gen(function* () {
     task.lastActivityAt = now;
     task.stuckNotified = false;
     if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
-      yield* onSubSessionRequest(event.threadId, event.payload, scope);
+      yield* onSubSessionRequest(event.threadId, task.parent, event.payload, scope);
     }
   });
 

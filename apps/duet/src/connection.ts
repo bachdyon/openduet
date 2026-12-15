@@ -1,4 +1,5 @@
-// One WebSocket RPC connection to the openduet server, scoped to the main session thread.
+// One WebSocket RPC connection to the openduet server, scoped to one secretary session: the main
+// one or a channel's.
 // The session cookie (same origin) authenticates it; a pairing token in the URL hash mints that cookie.
 import {
   CommandId,
@@ -66,10 +67,13 @@ export async function isSignedIn(): Promise<boolean> {
   return state.authenticated === true;
 }
 
-export function connect(handlers: {
-  readonly onState: (projection: OrchestrationV2ThreadProjection | null) => void;
-  readonly onStatus: (status: ConnectionStatus) => void;
-}): DuetConnection {
+export function connect(
+  threadId: ThreadId,
+  handlers: {
+    readonly onState: (projection: OrchestrationV2ThreadProjection | null) => void;
+    readonly onStatus: (status: ConnectionStatus) => void;
+  },
+): DuetConnection {
   const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}`;
   let dispatchNow: ((command: DispatchCommand) => Promise<void>) | undefined;
 
@@ -89,7 +93,7 @@ export function connect(handlers: {
         () => undefined,
       );
     let state: ThreadStreamState = initialThreadStreamState;
-    yield* rpc["orchestration.subscribeThread"]({ threadId: MAIN_THREAD_ID }).pipe(
+    yield* rpc["orchestration.subscribeThread"]({ threadId }).pipe(
       Stream.runForEach((item) =>
         Effect.sync(() => {
           state = applyThreadStreamItem(state, item);
@@ -120,12 +124,12 @@ export function connect(handlers: {
     dispatchNow === undefined ? Promise.reject(new Error("Chưa kết nối")) : dispatchNow(command);
 
   return {
-    send: (text, busy, threadId) => {
+    send: (text, busy, target) => {
       const id = newId();
       return dispatch({
         type: "message.dispatch",
         commandId: CommandId.make(`duet:${id}`),
-        threadId: threadId === undefined ? MAIN_THREAD_ID : ThreadId.make(threadId),
+        threadId: target === undefined ? threadId : ThreadId.make(target),
         messageId: MessageId.make(`duet:${id}`),
         text,
         attachments: [],
@@ -138,7 +142,7 @@ export function connect(handlers: {
       dispatch({
         type: "runtime-request.respond",
         commandId: CommandId.make(`duet:${newId()}`),
-        threadId: MAIN_THREAD_ID,
+        threadId,
         requestId,
         answers,
       }),

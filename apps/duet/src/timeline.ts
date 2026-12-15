@@ -61,7 +61,6 @@ const NOTE_THREAD = /threadId ([\w:-]+)/;
 export function buildTimeline(
   messages: ReadonlyArray<MainMessage>,
   tasks: ReadonlyArray<DuetTask>,
-  channel: Channel,
 ): ReadonlyArray<TimelineItem> {
   const byId = new Map(tasks.map((task) => [task.threadId, task]));
   const launchedAt = tasks
@@ -72,7 +71,10 @@ export function buildTimeline(
   const all: Array<TimelineItem & { readonly channelTitle: string | null }> = [];
   let about: DuetTask | null = null;
   let replyingToChannel: string | null = null;
-  let launchCursor = 0;
+  // Sub-sessions from before this conversation began were launched by another secretary session.
+  const firstAt = messages[0]?.at ?? Number.POSITIVE_INFINITY;
+  let launchCursor = launchedAt.findIndex((entry) => entry.at >= firstAt);
+  if (launchCursor < 0) launchCursor = launchedAt.length;
   const pendingLaunches: Array<DuetTask> = [];
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
@@ -107,25 +109,7 @@ export function buildTimeline(
     });
   }
 
-  if (channel.id === MAIN_CHANNEL_ID) return all;
-
-  // A project channel keeps what concerns its sub-sessions: the request that launched one,
-  // the launch reply, reports on them, and messages sent from inside the channel.
-  const inChannel = (task: DuetTask | null) =>
-    task !== null && task.projectId === channel.projectId;
-  const titles = new Set([channel.title, ...channel.aliases]);
-  const keep = new Set<number>();
-  all.forEach((item, index) => {
-    if (item.channelTitle !== null && titles.has(item.channelTitle)) keep.add(index);
-    if (item.kind !== "assistant") return;
-    if (inChannel(item.task)) keep.add(index);
-    if (item.launched.some(inChannel)) {
-      keep.add(index);
-      const request = all.findLastIndex((other, at) => at < index && other.kind === "user");
-      if (request >= 0) keep.add(request);
-    }
-  });
-  return all.filter((_, index) => keep.has(index));
+  return all;
 }
 
 export function buildChannels(
@@ -240,26 +224,7 @@ export interface Todo {
   readonly id: string;
   readonly text: string;
   readonly task: DuetTask | null;
-  readonly channelIds: ReadonlyArray<string>;
   readonly at: number;
-}
-
-/** Which channels show each message, so a to-do lands where its report did. */
-function channelsByMessage(
-  messages: ReadonlyArray<MainMessage>,
-  tasks: ReadonlyArray<DuetTask>,
-  channels: ReadonlyArray<Channel>,
-): Map<string, Array<string>> {
-  const byMessage = new Map<string, Array<string>>();
-  for (const channel of channels) {
-    if (channel.id === MAIN_CHANNEL_ID) continue;
-    for (const item of buildTimeline(messages, tasks, channel)) {
-      const list = byMessage.get(item.id) ?? [];
-      list.push(channel.id);
-      byMessage.set(item.id, list);
-    }
-  }
-  return byMessage;
 }
 
 const firstSentence = (text: string) => {
@@ -277,7 +242,6 @@ export const todoId = (scope: string, text: string) =>
 export function buildTodos(
   messages: ReadonlyArray<MainMessage>,
   tasks: ReadonlyArray<DuetTask>,
-  channels: ReadonlyArray<Channel>,
 ): {
   /** The current to-dos: each sub-session's latest report replaces what its earlier ones listed. */
   readonly todos: ReadonlyArray<Todo>;
@@ -285,19 +249,13 @@ export function buildTodos(
   readonly reported: ReadonlySet<string>;
   /** First sentence of the latest report on each sub-session. */
   readonly summaries: ReadonlyMap<string, string>;
-  /** Channels of the latest reply, where a question the secretary is asking right now belongs. */
-  readonly questionChannelIds: ReadonlyArray<string>;
 } {
-  const main = channels.find((channel) => channel.id === MAIN_CHANNEL_ID)!;
-  const byMessage = channelsByMessage(messages, tasks, channels);
   const at = new Map(messages.map((message) => [message.id, message.at]));
   const latest = new Map<string, ReadonlyArray<Todo>>();
   const reported = new Set<string>();
   const summaries = new Map<string, string>();
-  let lastReply: string | null = null;
-  for (const item of buildTimeline(messages, tasks, main)) {
+  for (const item of buildTimeline(messages, tasks)) {
     if (item.kind !== "assistant") continue;
-    lastReply = item.id;
     const lines = reportTodos(item.text);
     // A report on a sub-session is its whole current list, even when empty; ordinary chat
     // replies only count when they carry a list.
@@ -312,7 +270,6 @@ export function buildTodos(
         id: todoId(scope, text),
         text,
         task: item.task,
-        channelIds: byMessage.get(item.id) ?? [],
         at: at.get(item.id) ?? 0,
       })),
     );
@@ -321,7 +278,6 @@ export function buildTodos(
     todos: [...latest.values()].toSorted((a, b) => (b[0]?.at ?? 0) - (a[0]?.at ?? 0)).flat(),
     reported,
     summaries,
-    questionChannelIds: lastReply === null ? [] : (byMessage.get(lastReply) ?? []),
   };
 }
 
