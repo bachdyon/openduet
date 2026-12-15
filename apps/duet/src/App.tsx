@@ -95,6 +95,7 @@ export function App() {
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [seen, setSeen] = useState(loadSeen);
   const [draft, setDraft] = useState("");
+  const [todoDraft, setTodoDraft] = useState("");
   const [stored, setStored] = useState<ChannelState>({
     channels: [],
     hiddenProjects: [],
@@ -177,7 +178,7 @@ export function App() {
   const channels = buildChannels(tasks, questions.length, stored);
   const channel = channels.find((candidate) => candidate.id === channelKey) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
-  const { todos, reported, questionChannelIds } = buildTodos(messages, tasks, channels);
+  const { todos, reported, summaries, questionChannelIds } = buildTodos(messages, tasks, channels);
   const doneTodos = new Set(stored.doneTodos);
   const openTodos = todos.filter((todo) => !doneTodos.has(todo.id));
   const toggleTodo = (id: string) => {
@@ -252,12 +253,14 @@ export function App() {
       {tab === "todo" ? (
         <TodoView
           channel={channel}
-          approvals={approvals}
+          messages={messages}
           questions={questions}
           questionChannelIds={questionChannelIds}
           todos={todos}
           doneTodos={doneTodos}
           reported={reported}
+          summaries={summaries}
+          seen={seen}
           tasks={tasks}
           onMenu={() => setDrawer(true)}
           onToggleTodo={toggleTodo}
@@ -322,6 +325,22 @@ export function App() {
 
       <div className="bottom">
         <div className="bottom-inner">
+          {tab === "todo" && !sheetOpen ? (
+            <Composer
+              draft={todoDraft}
+              setDraft={setTodoDraft}
+              placeholder="Thêm việc…"
+              disabled={status !== "online"}
+              onSend={(text) =>
+                connection === null
+                  ? Promise.reject(new Error("Chưa kết nối"))
+                  : connection.send(
+                      `${channel.id === MAIN_CHANNEL_ID ? "" : channelPrefix(channel)}[Việc mới] ${text}`,
+                      busy,
+                    )
+              }
+            />
+          ) : null}
           {tab === "chat" && !sheetOpen ? (
             <Composer
               draft={draft}
@@ -870,174 +889,276 @@ function ReportBody(props: {
   );
 }
 
+type WorkState = "need" | "run" | "review" | "done" | "fail";
+
+const WORK_LABEL: Record<WorkState, string> = {
+  need: "Cần bạn",
+  run: "Đang làm",
+  review: "Sẵn sàng để xem",
+  done: "Xong",
+  fail: "Gặp lỗi",
+};
+
+function StateMark(props: { readonly state: WorkState }) {
+  const { state } = props;
+  return (
+    <svg
+      className={`state-mark state-${state}`}
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      {state === "done" ? (
+        <>
+          <circle cx="12" cy="12" r="9" fill="currentColor" />
+          <path
+            d="m8 12.2 2.7 2.6L16 9.5"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      ) : (
+        <circle
+          cx="12"
+          cy="12"
+          r="8.5"
+          fill="none"
+          stroke={state === "run" ? "var(--line2)" : "currentColor"}
+          strokeWidth="2"
+          strokeDasharray={state === "review" ? "44 9.4" : undefined}
+          transform="rotate(-70 12 12)"
+        />
+      )}
+      {state === "need" ? <path d="M12 7a5 5 0 0 1 0 10Z" fill="currentColor" /> : null}
+      {state === "run" ? (
+        <path
+          d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5"
+          fill="none"
+          stroke="var(--ink)"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      ) : null}
+      {state === "fail" ? (
+        <path
+          d="M12 7.5v5M12 16h.01"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      ) : null}
+    </svg>
+  );
+}
+
+function since(at: number) {
+  // oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000));
+  if (minutes < 1) return "vừa xong";
+  if (minutes < 60) return `${minutes} phút`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} giờ`;
+  return `${Math.round(hours / 24)} ngày`;
+}
+
 function TodoView(props: {
   readonly channel: Channel;
-  readonly approvals: ReadonlyArray<DuetTask>;
+  readonly messages: ReadonlyArray<MainMessage>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly questionChannelIds: ReadonlyArray<string>;
   readonly todos: ReadonlyArray<Todo>;
   readonly doneTodos: ReadonlySet<string>;
   readonly reported: ReadonlySet<string>;
+  readonly summaries: ReadonlyMap<string, string>;
+  readonly seen: Record<string, string>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly onMenu: () => void;
   readonly onToggleTodo: (id: string) => void;
   readonly onOpenTask: (threadId: string) => void;
   readonly onOpenChat: () => void;
 }) {
-  const [showDone, setShowDone] = useState(false);
-  const scoped = (channel: Channel) => {
-    const isMain = channel.id === MAIN_CHANNEL_ID;
-    const ownsTask = (task: DuetTask) =>
-      isMain || (channel.projectId !== null && task.projectId === channel.projectId);
-    const inChannel = (ids: ReadonlyArray<string>) => isMain || ids.includes(channel.id);
-    const todos = props.todos.filter((todo) => inChannel(todo.channelIds));
-    return {
-      questions: inChannel(props.questionChannelIds) ? props.questions : [],
-      approvals: props.approvals.filter(ownsTask),
-      troubled: props.tasks.filter(
-        (task) =>
-          (task.stuck || (task.status === "failed" && !props.reported.has(task.threadId))) &&
-          ownsTask(task),
-      ),
-      open: todos.filter((todo) => !props.doneTodos.has(todo.id)),
-      done: todos.filter((todo) => props.doneTodos.has(todo.id)),
-    };
-  };
+  const [range, setRange] = useState<"today" | "all">("today");
   const { channel } = props;
-  const view = scoped(channel);
-  const nothing =
-    view.approvals.length === 0 &&
-    view.questions.length === 0 &&
-    view.troubled.length === 0 &&
-    view.open.length === 0;
-  const todoRow = (todo: Todo) => {
-    const done = props.doneTodos.has(todo.id);
-    return (
-      <div key={todo.id} className={`row todo${done ? " done" : ""}`}>
+  const isMain = channel.id === MAIN_CHANNEL_ID;
+
+  // A channel shows the sub-sessions of its project and those its own messages launched or got
+  // reports on.
+  const inChannel = new Set<string>();
+  if (!isMain) {
+    for (const item of buildTimeline(props.messages, props.tasks, channel)) {
+      if (item.kind !== "assistant") continue;
+      if (item.task !== null) inChannel.add(item.task.threadId);
+      for (const launched of item.launched) inChannel.add(launched.threadId);
+    }
+  }
+  const owns = (task: DuetTask) =>
+    isMain ||
+    inChannel.has(task.threadId) ||
+    (channel.projectId !== null && task.projectId === channel.projectId);
+
+  const openTodos = props.todos.filter((todo) => !props.doneTodos.has(todo.id));
+  const rows = props.tasks.filter(owns).map((task) => {
+    const todos = openTodos.filter((todo) => todo.task?.threadId === task.threadId);
+    const summary = props.summaries.get(task.threadId) ?? "";
+    const state: WorkState =
+      task.approval !== null || todos.length > 0
+        ? "need"
+        : task.status === "running" || task.status === "waiting"
+          ? task.stuck
+            ? "fail"
+            : "run"
+          : task.status === "failed" && !props.reported.has(task.threadId)
+            ? "fail"
+            : isUnread(task, props.seen)
+              ? "review"
+              : "done";
+    const detail =
+      task.approval !== null
+        ? `xin ${task.approval.kind}`
+        : todos.length > 0
+          ? todos[0]!.text
+          : task.stuck
+            ? "Lâu rồi không có tiến triển"
+            : state === "run"
+              ? task.projectTitle
+              : summary || task.projectTitle;
+    const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
+    return { task, todos, state, detail, at };
+  });
+  const [startOfDay] = useState(
+    // oxlint-disable-next-line effecttsgo/global-date -- "today" for a display filter, read once on mount
+    () => new Date().setHours(0, 0, 0, 0),
+  );
+  const shown = rows
+    .filter(
+      (row) =>
+        range === "all" || row.state === "need" || row.state === "run" || row.at >= startOfDay,
+    )
+    .toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need") || b.at - a.at);
+  const questions = isMain || props.questionChannelIds.includes(channel.id) ? props.questions : [];
+  const chatTodos = openTodos.filter(
+    (todo) => todo.task === null && (isMain || todo.channelIds.includes(channel.id)),
+  );
+
+  const todoCard = (todos: ReadonlyArray<Todo>) => (
+    <div className="work-card">
+      {todos.map((todo) => (
         <button
+          key={todo.id}
           type="button"
-          className="todo-check"
           role="checkbox"
-          aria-checked={done}
-          aria-label={done ? "Bỏ đánh dấu xong" : "Đánh dấu xong"}
-          onClick={() => props.onToggleTodo(todo.id)}
+          aria-checked={false}
+          className="report-todo"
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onToggleTodo(todo.id);
+          }}
         >
-          {done ? <Icon name="check" size={15} /> : null}
+          <span className="todo-check" />
+          <span>{todo.text}</span>
         </button>
-        <button
-          type="button"
-          className="grow todo-body"
-          onClick={() =>
-            todo.task === null ? props.onOpenChat() : props.onOpenTask(todo.task.threadId)
-          }
-        >
-          <b>{todo.text}</b>
-          <small className="ellipsis">
-            {todo.task === null ? "Thư ký" : todo.task.title} · {clock.format(todo.at)}
-          </small>
-        </button>
-      </div>
-    );
-  };
+      ))}
+    </div>
+  );
+
   return (
     <>
-      <TopBar onMenu={props.onMenu} />
-      <main className="page">
-        <h1>Việc cần làm</h1>
-        <p className="lead">
-          {channel.id === MAIN_CHANNEL_ID ? "Gom từ mọi kênh" : `Trong kênh ${channel.title}`}
-        </p>
-        {nothing ? (
-          <div className="list empty-card">
-            <Icon name="check" />
-            <p>Không có gì chờ bạn. Thư ký sẽ báo khi cần.</p>
+      <TopBar onMenu={props.onMenu}>
+        <div className="pill pill-title">
+          <span className="grow">
+            <b>Việc</b>
+            <small className="pill-channel">
+              <ChannelIcon channel={channel} />
+              {channel.title}
+            </small>
+          </span>
+        </div>
+      </TopBar>
+      <main className="page work">
+        <div className="ranges" role="tablist">
+          {(["today", "all"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={range === value}
+              className="range"
+              onClick={() => setRange(value)}
+            >
+              {value === "today" ? "Hôm nay" : "Tất cả"}
+            </button>
+          ))}
+        </div>
+        {questions.map((request) => (
+          <button
+            key={request.requestId}
+            type="button"
+            className="work-row"
+            onClick={props.onOpenChat}
+          >
+            <StateMark state="need" />
+            <span className="work-main">
+              <span className="work-title">
+                <b>{request.questions[0]?.question ?? "Thư ký đang hỏi bạn"}</b>
+              </span>
+              <small className="work-sub">
+                <em className="state-need">Cần bạn trả lời</em> · Thư ký đang hỏi
+              </small>
+            </span>
+          </button>
+        ))}
+        {chatTodos.length > 0 ? (
+          <div className="work-row" onClick={props.onOpenChat}>
+            <StateMark state="need" />
+            <span className="work-main">
+              <span className="work-title">
+                <b>Thư ký nhắc bạn</b>
+              </span>
+              <small className="work-sub">
+                <em className="state-need">Cần bạn</em> · {chatTodos[0]!.text}
+              </small>
+              {todoCard(chatTodos)}
+            </span>
           </div>
         ) : null}
-        {view.questions.length > 0 || view.approvals.length > 0 ? (
-          <>
-            <h2>Chờ bạn</h2>
-            <div className="list">
-              {view.questions.map((request) => (
-                <button
-                  key={request.requestId}
-                  type="button"
-                  className="row"
-                  onClick={props.onOpenChat}
-                >
-                  <span className="tile tone-clay">
-                    <Icon name="chat" size={18} />
-                  </span>
-                  <span className="grow">
-                    <b className="ellipsis">{request.questions[0]?.question ?? "Thư ký hỏi"}</b>
-                    <small>Thư ký đang hỏi bạn</small>
-                  </span>
-                  <Icon name="chevron" size={18} />
-                </button>
-              ))}
-              {view.approvals.map((task) => (
-                <button
-                  key={task.threadId}
-                  type="button"
-                  className="row"
-                  onClick={() => props.onOpenTask(task.threadId)}
-                >
-                  <span className="tile tone-amber">
-                    <Icon name="hand" size={18} />
-                    <ProviderMark provider={task.provider} variant="badge" />
-                  </span>
-                  <span className="grow">
-                    <b className="ellipsis">{task.title}</b>
-                    <small>
-                      {task.projectTitle} · xin {task.approval?.kind}
-                    </small>
-                  </span>
-                  <Icon name="chevron" size={18} />
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-        {view.open.length > 0 || view.done.length > 0 ? (
-          <>
-            <h2>Việc của bạn</h2>
-            <p className="section-note">Từ báo cáo của các phiên phụ</p>
-            {view.open.length > 0 ? <div className="list">{view.open.map(todoRow)}</div> : null}
-            {view.done.length > 0 ? (
-              <>
-                <button type="button" className="more" onClick={() => setShowDone(!showDone)}>
-                  {showDone ? "Ẩn việc đã xong" : `Hiện ${view.done.length} việc đã xong`}
-                </button>
-                {showDone ? <div className="list">{view.done.map(todoRow)}</div> : null}
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {view.troubled.length > 0 ? (
-          <>
-            <h2>Cần xem lại</h2>
-            <div className="list">
-              {view.troubled.map((task) => (
-                <button
-                  key={task.threadId}
-                  type="button"
-                  className="row"
-                  onClick={() => props.onOpenTask(task.threadId)}
-                >
-                  <span className="tile tone-rose">
-                    <Icon name="alert" size={18} />
-                    <ProviderMark provider={task.provider} variant="badge" />
-                  </span>
-                  <span className="grow">
-                    <b className="ellipsis">{task.title}</b>
-                    <small>
-                      {task.projectTitle} · {taskLabel(task).toLowerCase()}
-                    </small>
-                  </span>
-                  <Icon name="chevron" size={18} />
-                </button>
-              ))}
-            </div>
-          </>
+        {shown.map((row) => (
+          <div
+            key={row.task.threadId}
+            role="button"
+            tabIndex={0}
+            className="work-row"
+            onClick={() => props.onOpenTask(row.task.threadId)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") props.onOpenTask(row.task.threadId);
+            }}
+          >
+            <StateMark state={row.state} />
+            <span className="work-main">
+              <span className="work-title">
+                <b>{row.task.title}</b>
+                <span className="work-when">
+                  {isUnread(row.task, props.seen) ? <span className="unread" /> : null}
+                  {since(row.at)}
+                </span>
+              </span>
+              <small className="work-sub">
+                <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em> · {row.detail}
+              </small>
+              {row.todos.length > 0 ? todoCard(row.todos) : null}
+            </span>
+          </div>
+        ))}
+        {shown.length === 0 && questions.length === 0 && chatTodos.length === 0 ? (
+          <p className="empty">
+            {range === "today"
+              ? "Hôm nay chưa có việc nào. Gõ bên dưới để giao việc mới."
+              : "Chưa có việc nào trong kênh này."}
+          </p>
         ) : null}
       </main>
     </>

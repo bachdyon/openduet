@@ -1150,3 +1150,145 @@ code {
   padding-left: 30px;
   color: var(--ink3);
 }
+
+.pill.pill-title {
+  justify-content: center;
+  text-align: center;
+  padding: 0 16px;
+}
+.pill-channel {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+}
+.pill-channel .tile {
+  width: 16px;
+  height: 16px;
+}
+.pill-channel .tile svg {
+  width: 16px;
+  height: 16px;
+}
+.page.work {
+  padding: 0 20px 190px;
+  max-width: 560px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.ranges {
+  isolation: isolate;
+  display: flex;
+  gap: 22px;
+  margin: 8px 4px 18px;
+}
+.range {
+  position: relative;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink3);
+  padding: 0 2px;
+}
+.range[aria-selected="true"] {
+  color: var(--ink);
+}
+.range[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 2px;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--me);
+  z-index: -1;
+}
+.work-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 0 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.state-mark {
+  margin-top: 2px;
+}
+.work-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.work-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.work-title b {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.work-when {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+.work-when .unread {
+  position: static;
+}
+.work-sub {
+  display: block;
+  font-size: 14px;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.work-sub em {
+  font-style: normal;
+  font-weight: 500;
+}
+.state-need {
+  color: #a8650c;
+}
+.state-run {
+  color: var(--ink2);
+}
+.state-review,
+.state-done {
+  color: #2f7d3e;
+}
+.state-fail {
+  color: var(--bad);
+}
+.work-card {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.work-card::before {
+  content: "";
+  position: absolute;
+  left: -28px;
+  top: -40px;
+  width: 22px;
+  height: calc(40px + 50%);
+  border-left: 1.5px solid var(--line2);
+  border-bottom: 1.5px solid var(--line2);
+  border-bottom-left-radius: 14px;
+}

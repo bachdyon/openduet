@@ -262,6 +262,15 @@ function channelsByMessage(
   return byMessage;
 }
 
+const firstSentence = (text: string) => {
+  const plain = text
+    .replace(/[*_`#>]/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
+};
+
 export const todoId = (scope: string, text: string) =>
   `${scope}:${text.toLowerCase().replace(/\s+/g, " ").trim()}`;
 
@@ -274,6 +283,8 @@ export function buildTodos(
   readonly todos: ReadonlyArray<Todo>;
   /** Sub-sessions the secretary has reported on, so their raw failure needs no second row. */
   readonly reported: ReadonlySet<string>;
+  /** First sentence of the latest report on each sub-session. */
+  readonly summaries: ReadonlyMap<string, string>;
   /** Channels of the latest reply, where a question the secretary is asking right now belongs. */
   readonly questionChannelIds: ReadonlyArray<string>;
 } {
@@ -282,6 +293,7 @@ export function buildTodos(
   const at = new Map(messages.map((message) => [message.id, message.at]));
   const latest = new Map<string, ReadonlyArray<Todo>>();
   const reported = new Set<string>();
+  const summaries = new Map<string, string>();
   let lastReply: string | null = null;
   for (const item of buildTimeline(messages, tasks, main)) {
     if (item.kind !== "assistant") continue;
@@ -290,8 +302,10 @@ export function buildTodos(
     // A report on a sub-session is its whole current list, even when empty; ordinary chat
     // replies only count when they carry a list.
     const scope = item.task?.threadId ?? "chat";
-    if (item.task !== null) reported.add(item.task.threadId);
-    else if (lines.length === 0) continue;
+    if (item.task !== null) {
+      reported.add(item.task.threadId);
+      summaries.set(item.task.threadId, firstSentence(splitReport(item.text).body));
+    } else if (lines.length === 0) continue;
     latest.set(
       scope,
       lines.map((text) => ({
@@ -306,6 +320,7 @@ export function buildTodos(
   return {
     todos: [...latest.values()].toSorted((a, b) => (b[0]?.at ?? 0) - (a[0]?.at ?? 0)).flat(),
     reported,
+    summaries,
     questionChannelIds: lastReply === null ? [] : (byMessage.get(lastReply) ?? []),
   };
 }
