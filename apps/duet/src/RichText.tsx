@@ -1,4 +1,5 @@
-// A small reader for the markdown agents write: paragraphs, bullet lists, `code` and **bold**.
+// A small reader for the markdown agents write: paragraphs, headings, lists, tables, `code` and
+// **bold**.
 // Links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
@@ -22,26 +23,130 @@ function inline(text: string): ReactNode[] {
   return nodes;
 }
 
-const BULLET = /^\s*([-*]|\d+\.)\s+/;
+const BULLET = /^\s*([-*•]|\d+[.)])\s+/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const HEADING = /^\s*#{1,6}\s+/;
 
-export function RichText(props: { readonly text: string }) {
-  const nodes: ReactNode[] = [];
-  let offset = 0;
-  for (const block of props.text.trim().split(/\n{2,}/)) {
-    const at = offset;
-    offset += block.length + 2;
-    const lines = block.split("\n");
-    if (lines.every((line) => BULLET.test(line))) {
-      let lineAt = at;
-      const items: ReactNode[] = [];
-      for (const line of lines) {
-        items.push(<li key={lineAt}>{inline(line.replace(BULLET, ""))}</li>);
-        lineAt += line.length + 1;
-      }
-      nodes.push(<ul key={at}>{items}</ul>);
+type Block =
+  | { readonly kind: "p" | "h"; readonly at: number; readonly text: string }
+  | {
+      readonly kind: "ul" | "ol";
+      readonly at: number;
+      readonly items: Array<{ at: number; text: string }>;
+    }
+  | {
+      readonly kind: "table";
+      readonly at: number;
+      readonly rows: Array<{ at: number; cells: Array<{ at: number; text: string }> }>;
+    };
+
+// Each cell keyed by its offset in the message, like every other block here.
+const cells = (line: string, lineAt: number) => {
+  const found: Array<{ at: number; text: string }> = [];
+  let at = lineAt;
+  for (const part of line.split("|")) {
+    if (part.trim() !== "") found.push({ at, text: part.trim() });
+    at += part.length + 1;
+  }
+  return found;
+};
+
+function parse(text: string): Block[] {
+  const blocks: Block[] = [];
+  let at = 0;
+  for (const line of text.trim().split("\n")) {
+    const lineAt = at;
+    at += line.length + 1;
+    const last = blocks.at(-1);
+    if (line.trim() === "") {
+      blocks.push({ kind: "p", at: lineAt, text: "" });
+      continue;
+    }
+    if (HEADING.test(line)) {
+      blocks.push({ kind: "h", at: lineAt, text: line.replace(HEADING, "") });
+      continue;
+    }
+    if (TABLE_ROW.test(line)) {
+      if (TABLE_RULE.test(line)) continue;
+      if (last?.kind === "table") last.rows.push({ at: lineAt, cells: cells(line, lineAt) });
+      else
+        blocks.push({
+          kind: "table",
+          at: lineAt,
+          rows: [{ at: lineAt, cells: cells(line, lineAt) }],
+        });
+      continue;
+    }
+    const bullet = BULLET.exec(line);
+    if (bullet !== null) {
+      const kind = /\d/.test(bullet[1]!) ? "ol" : "ul";
+      const item = { at: lineAt, text: line.slice(bullet[0].length) };
+      if (last?.kind === kind) last.items.push(item);
+      else blocks.push({ kind, at: lineAt, items: [item] });
+      continue;
+    }
+    // An indented line under a list item continues it.
+    if ((last?.kind === "ul" || last?.kind === "ol") && /^\s+/.test(line)) {
+      const item = last.items.at(-1)!;
+      item.text += ` ${line.trim()}`;
+      continue;
+    }
+    if (last?.kind === "p" && last.text !== "") {
+      blocks[blocks.length - 1] = { ...last, text: `${last.text} ${line.trim()}` };
     } else {
-      nodes.push(<p key={at}>{inline(lines.join(" ").replace(/^#+\s*/, ""))}</p>);
+      blocks.push({ kind: "p", at: lineAt, text: line.trim() });
     }
   }
-  return <>{nodes}</>;
+  return blocks.filter((block) => block.kind !== "p" || block.text !== "");
+}
+
+export function RichText(props: { readonly text: string }) {
+  return (
+    <>
+      {parse(props.text).map((block) => {
+        switch (block.kind) {
+          case "h":
+            return (
+              <p key={block.at} className="rt-h">
+                <b>{inline(block.text)}</b>
+              </p>
+            );
+          case "p":
+            return <p key={block.at}>{inline(block.text)}</p>;
+          case "ul":
+          case "ol": {
+            const List = block.kind;
+            return (
+              <List key={block.at}>
+                {block.items.map((item) => (
+                  <li key={item.at}>{inline(item.text)}</li>
+                ))}
+              </List>
+            );
+          }
+          case "table":
+            return (
+              <div key={block.at} className="rt-table">
+                <table>
+                  <tbody>
+                    {block.rows.map((row, index) => (
+                      <tr key={row.at}>
+                        {row.cells.map((cell) =>
+                          index === 0 ? (
+                            <th key={cell.at}>{inline(cell.text)}</th>
+                          ) : (
+                            <td key={cell.at}>{inline(cell.text)}</td>
+                          ),
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+        }
+      })}
+    </>
+  );
 }

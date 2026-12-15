@@ -824,8 +824,8 @@ code {
   right: 0;
   bottom: calc(78px + env(safe-area-inset-bottom));
   z-index: 11;
-  padding: 8px 14px 4px;
-  background: linear-gradient(transparent, var(--bg) 30%);
+  padding: 28px 14px 4px;
+  background: linear-gradient(transparent, var(--bg) 26px);
   max-width: none;
 }
 .sheet-foot > * {
@@ -1291,4 +1291,46 @@ code {
   border-left: 1.5px solid var(--line2);
   border-bottom: 1.5px solid var(--line2);
   border-bottom-left-radius: 14px;
+}
+.sheet > .ai {
+  max-width: none;
+  margin: 8px max(16px, calc(50% - 204px));
+}
+.sheet > .me.brief {
+  max-width: none;
+  margin: 10px max(16px, calc(50% - 204px)) 10px max(40px, calc(50% - 180px));
+}
+
+.ai ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.rt-h {
+  margin-top: 4px;
+}
+.rt-table {
+  overflow-x: auto;
+  margin: 6px -4px;
+}
+.rt-table table {
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.rt-table th,
+.rt-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line2);
+}
+.rt-table th {
+  font-weight: 600;
+}
+
+.ai > :first-child {
+  margin-top: 0;
+}
+.ai > :last-child {
+  margin-bottom: 0;
 }
