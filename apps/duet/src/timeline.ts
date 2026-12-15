@@ -124,7 +124,11 @@ export function buildTimeline(
     const launched = [...new Set(pendingLaunches.splice(0))];
     // A report that lands while the user waits is often answered after them: the reply that
     // launches the user's work answers the user, and the report is the next one.
-    const answersUser = userWaiting && launched.length > 0;
+    // The reply carrying a session's card is never the report on it, even when the session ends
+    // before the reply is written.
+    const answersUser =
+      (userWaiting && launched.length > 0) ||
+      (about !== null && launched.some((task) => task.threadId === about?.threadId));
     userWaiting = false;
     for (const task of launched) {
       if (lastUserText !== null) askedFor.set(task.threadId, lastUserText);
