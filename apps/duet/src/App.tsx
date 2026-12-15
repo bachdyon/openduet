@@ -358,6 +358,7 @@ export function App() {
             )
             .map((item) => ({ id: item.id, text: item.text }))}
           tasks={tasks}
+          reported={reported}
           questions={questions}
           connection={connection}
           status={status}
@@ -733,6 +734,7 @@ function ChatView(props: {
   readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly outgoing: ReadonlyArray<{ readonly id: string; readonly text: string }>;
+  readonly reported: ReadonlySet<string>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly connection: DuetConnection | null;
@@ -759,7 +761,15 @@ function ChatView(props: {
     (channel.projectId !== null && task.projectId === channel.projectId);
   const items = buildTimeline(props.messages, tasks);
   const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
-  const running = tasks.filter((task) => task.status === "running" && ownsTask(task));
+  // A launch card already shows its session's progress; a separate running row only for the rest.
+  const carded = new Set(
+    items
+      .flatMap((item) => (item.kind === "assistant" ? item.launched : []))
+      .map((task) => task.threadId),
+  );
+  const running = tasks.filter(
+    (task) => task.status === "running" && ownsTask(task) && !carded.has(task.threadId),
+  );
   const [farFromEnd, setFarFromEnd] = useState(false);
   const stickRef = useRef(true);
 
@@ -883,6 +893,7 @@ function ChatView(props: {
                   <LaunchedCard
                     key={launched.threadId}
                     task={launched}
+                    reported={props.reported.has(launched.threadId)}
                     onOpen={() => props.onOpenTask(launched.threadId)}
                   />
                 ))}
@@ -1188,13 +1199,18 @@ function Composer(props: {
 
 // A finished sub-session shows the start of its answer right in the chat, so a simple result is
 // read here; the full text is one tap away.
-function LaunchedCard(props: { readonly task: DuetTask; readonly onOpen: () => void }) {
+// The result preview bridges the gap until the secretary reports; its report then says it.
+function LaunchedCard(props: {
+  readonly task: DuetTask;
+  readonly reported: boolean;
+  readonly onOpen: () => void;
+}) {
   const { task } = props;
   const [result, setResult] = useState<{ readonly key: string; readonly text: string } | null>(
     null,
   );
   const key = `${task.threadId}:${task.completedAt ?? ""}`;
-  const done = task.status === "done";
+  const done = task.status === "done" && !props.reported;
   useEffect(() => {
     if (!done) return;
     let stopped = false;
