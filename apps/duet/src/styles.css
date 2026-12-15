@@ -1327,24 +1327,19 @@ code {
   margin-bottom: 0;
 }
 
-.dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.spark {
   flex: none;
-  height: 18px;
+  width: 18px;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--clay);
 }
-.dots > span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink3);
-  opacity: 0.35;
-}
-.dots > span.on {
-  opacity: 1;
-}
-.ai.typing {
-  width: fit-content;
-  padding: 14px 18px;
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 22px;
+  font-size: 15px;
+  color: var(--ink2);
 }

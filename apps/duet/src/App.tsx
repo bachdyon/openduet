@@ -661,8 +661,9 @@ function ChatView(props: {
           );
         })}
         {replying ? (
-          <div className="ai typing" role="status" aria-label="Thư ký đang trả lời">
-            <TypingDots />
+          <div className="thinking" role="status">
+            <Spark />
+            <span>{props.busy ? "Đang suy nghĩ…" : "Đang gửi…"}</span>
           </div>
         ) : null}
         {running.map((task) => (
@@ -672,7 +673,7 @@ function ChatView(props: {
             className="running"
             onClick={() => props.onOpenTask(task.threadId)}
           >
-            <TypingDots />
+            <Spark />
             <span className="grow ellipsis">{task.title}</span>
             <span className="muted">{task.stuck ? "có vẻ kẹt" : ago(task.startedAt)}</span>
           </button>
@@ -708,20 +709,23 @@ const isRecent = (at: number, within: number) =>
   // oxlint-disable-next-line effecttsgo/global-date -- a display check computed in render, outside an Effect runtime
   Date.now() - at < within;
 
-// Steps between three dots a few times a second instead of a running CSS animation, which would
-// repaint every frame.
-function TypingDots() {
-  const [step, setStep] = useState(0);
+const SPARK_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"] as const;
+
+// Claude's working mark: a glyph that changes a few times a second from a timer, not a CSS
+// animation, which would repaint every frame.
+function Spark() {
+  const [frame, setFrame] = useState(0);
   useEffect(() => {
     // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
-    const timer = setInterval(() => setStep((current) => (current + 1) % 3), 420);
+    const timer = setInterval(
+      () => setFrame((current) => (current + 1) % SPARK_FRAMES.length),
+      160,
+    );
     return () => clearInterval(timer);
   }, []);
   return (
-    <span className="dots" aria-hidden="true">
-      {[0, 1, 2].map((dot) => (
-        <span key={dot} className={dot === step ? "on" : ""} />
-      ))}
+    <span className="spark" aria-hidden="true">
+      {SPARK_FRAMES[frame]}
     </span>
   );
 }
@@ -1353,7 +1357,7 @@ function SessionsSheet(props: {
                   onClick={() => props.onOpen(task.threadId)}
                 >
                   <span className="tile tone-sky">
-                    {task.status === "running" ? <TypingDots /> : <Icon name="code" size={18} />}
+                    {task.status === "running" ? <Spark /> : <Icon name="code" size={18} />}
                     <ProviderMark provider={task.provider} variant="badge" />
                   </span>
                   <span className="grow">
@@ -1455,7 +1459,7 @@ function SessionSheet(props: {
       )}
       {task.status === "running" ? (
         <div className="running static">
-          <TypingDots />
+          <Spark />
           <span className="grow">
             {task.stuck
               ? "Có vẻ kẹt, không có tiến triển"
