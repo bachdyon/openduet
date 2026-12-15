@@ -1402,3 +1402,30 @@ code {
   background: none;
   border: none;
 }
+
+.rt-quote {
+  margin: 8px 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--line2);
+  color: var(--ink2);
+}
+.rt-quote > :first-child {
+  margin-top: 0;
+}
+.rt-quote > :last-child {
+  margin-bottom: 0;
+}
+.rt-code {
+  margin: 8px -4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  overflow-x: auto;
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.rt-p {
+  white-space: pre-line;
+}

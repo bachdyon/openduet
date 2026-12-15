@@ -1,5 +1,5 @@
-// A small reader for the markdown agents write: paragraphs, headings, lists, tables, `code` and
-// **bold**.
+// A small reader for the markdown agents write: paragraphs, headings, lists, tables, quotes, code
+// blocks, `code` and **bold**.
 // Links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
@@ -28,8 +28,13 @@ const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const HEADING = /^\s*#{1,6}\s+/;
 
+const QUOTE = /^\s*>\s?/;
+const FENCE = /^\s*(```|~~~)/;
+
 type Block =
   | { readonly kind: "p" | "h"; readonly at: number; readonly text: string }
+  // Raw lines: a quote is read again as markdown, code is shown as is.
+  | { readonly kind: "quote" | "code"; readonly at: number; lines: Array<string> }
   | {
       readonly kind: "ul" | "ol";
       readonly at: number;
@@ -55,10 +60,29 @@ const cells = (line: string, lineAt: number) => {
 function parse(text: string): Block[] {
   const blocks: Block[] = [];
   let at = 0;
+  let fence: { readonly marker: string; readonly block: { lines: Array<string> } } | null = null;
   for (const line of text.trim().split("\n")) {
     const lineAt = at;
     at += line.length + 1;
     const last = blocks.at(-1);
+    const fenceMark = FENCE.exec(line)?.[1];
+    if (fence !== null) {
+      if (fenceMark === fence.marker) fence = null;
+      else fence.block.lines.push(line);
+      continue;
+    }
+    if (fenceMark !== undefined) {
+      const block = { kind: "code" as const, at: lineAt, lines: [] };
+      blocks.push(block);
+      fence = { marker: fenceMark, block };
+      continue;
+    }
+    if (QUOTE.test(line)) {
+      const inner = line.replace(QUOTE, "");
+      if (last?.kind === "quote") last.lines.push(inner);
+      else blocks.push({ kind: "quote", at: lineAt, lines: [inner] });
+      continue;
+    }
     if (line.trim() === "") {
       blocks.push({ kind: "p", at: lineAt, text: "" });
       continue;
@@ -93,7 +117,8 @@ function parse(text: string): Block[] {
       continue;
     }
     if (last?.kind === "p" && last.text !== "") {
-      blocks[blocks.length - 1] = { ...last, text: `${last.text} ${line.trim()}` };
+      // Agents mean their line breaks (script lines, label: value pairs), so they are kept.
+      blocks[blocks.length - 1] = { ...last, text: `${last.text}\n${line.trim()}` };
     } else {
       blocks.push({ kind: "p", at: lineAt, text: line.trim() });
     }
@@ -106,6 +131,18 @@ export function RichText(props: { readonly text: string }) {
     <>
       {parse(props.text).map((block) => {
         switch (block.kind) {
+          case "quote":
+            return (
+              <blockquote key={block.at} className="rt-quote">
+                <RichText text={block.lines.join("\n")} />
+              </blockquote>
+            );
+          case "code":
+            return (
+              <pre key={block.at} className="rt-code">
+                <code>{block.lines.join("\n")}</code>
+              </pre>
+            );
           case "h":
             return (
               <p key={block.at} className="rt-h">
@@ -113,7 +150,11 @@ export function RichText(props: { readonly text: string }) {
               </p>
             );
           case "p":
-            return <p key={block.at}>{inline(block.text)}</p>;
+            return (
+              <p key={block.at} className="rt-p">
+                {inline(block.text)}
+              </p>
+            );
           case "ul":
           case "ol": {
             const List = block.kind;
