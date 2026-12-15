@@ -760,17 +760,24 @@ function ChatView(props: {
     task.parent === props.threadId ||
     (channel.projectId !== null && task.projectId === channel.projectId);
   const items = buildTimeline(props.messages, tasks);
-  // Suggestions sit under the latest reply only; older ones would read as still to do.
-  const lastReplyId = items.findLast((item) => item.kind === "assistant")?.id;
+  // Suggestions sit under the latest reply only, and go once the user has asked for something new.
+  const lastItem = items.at(-1);
+  const lastReplyId =
+    lastItem?.kind === "assistant" && props.outgoing.length === 0 ? lastItem.id : undefined;
   const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
-  // A launch card already shows its session's progress; a separate running row only for the rest.
+  // A launch card shows its session's progress, so a session this secretary launched waits for the
+  // reply carrying its card; a separate running row only for the rest.
   const carded = new Set(
     items
       .flatMap((item) => (item.kind === "assistant" ? item.launched : []))
       .map((task) => task.threadId),
   );
   const running = tasks.filter(
-    (task) => task.status === "running" && ownsTask(task) && !carded.has(task.threadId),
+    (task) =>
+      task.status === "running" &&
+      ownsTask(task) &&
+      !carded.has(task.threadId) &&
+      task.parent !== props.threadId,
   );
   const [farFromEnd, setFarFromEnd] = useState(false);
   const stickRef = useRef(true);
