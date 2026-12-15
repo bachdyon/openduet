@@ -54,22 +54,35 @@ const preferClaude = (providers: ReadonlyArray<ServerProvider>): ModelSelection 
     : { instanceId: claude.instanceId, model: model.slug };
 };
 
-const DIGESTS = [
-  {
-    id: "openduet-digest-morning",
-    title: "Bản tin sáng",
-    timeOfDay: "08:00",
-    prompt:
-      "Bản tin sáng. Xem các phiên phụ bạn đã giao (t3_thread_list, t3_thread_read khi cần). Viết tối đa 5 dòng: việc xong từ hôm qua, việc đang chạy, việc đang chờ người dùng. Không có gì thì nói một câu ngắn. Đừng giao việc mới.",
-  },
-  {
-    id: "openduet-digest-evening",
-    title: "Tổng kết tối",
-    timeOfDay: "21:00",
-    prompt:
-      "Tổng kết tối. Xem các phiên phụ bạn đã giao hôm nay. Viết tối đa 5 dòng: đã xong gì, còn dở gì, có gì cần người dùng quyết trước khi ngủ. Không có gì thì nói một câu ngắn. Đừng giao việc mới.",
-  },
-] as const;
+// The morning sweep files what it finds under the channel it belongs to: each channel's secretary
+// tells the user there, and the main chat only gets what matters most.
+const morningSweep = (channelsFile: string) =>
+  [
+    "Quét sáng. Gom những gì mới từ hôm qua, xếp vào đúng kênh, rồi báo.",
+    "1. Email: nếu bạn có công cụ đọc email, đọc thư mới từ hôm qua, bỏ thư rác và quảng cáo. Không có công cụ thì bỏ qua bước này.",
+    "2. Việc còn treo: với mỗi kênh, đọc tin cuối của phiên thư ký kênh đó (t3_thread_read) để biết danh sách đề xuất còn mở.",
+    "3. Phiên phụ chạy qua đêm: t3_thread_list, đọc những phiên vừa xong hoặc gặp lỗi.",
+    `Danh sách kênh ở file ${channelsFile}: mảng channels (id, title, purpose, projectId) và sessions (id kênh → threadId phiên thư ký hiện tại). Kênh không có trong sessions dùng threadId "openduet-ch-" + id kênh, thay mọi ký tự không phải chữ, số, gạch dưới, gạch ngang bằng "-". Mỗi dự án đã có phiên phụ cũng là một kênh, id "project:<projectId>".`,
+    "Xếp mỗi mục vào kênh hợp với nó nhất theo tên, mục đích và dự án. Với mỗi kênh có mục mới, gửi đúng một tin vào phiên thư ký của kênh đó bằng t3_thread_send, mở đầu bằng [Quét sáng], liệt kê ngắn các mục của kênh đó kèm đủ chi tiết để thư ký kênh xử lý. Mục không thuộc kênh nào thì giữ ở đây.",
+    "Cuối cùng trả lời ở đây, tối đa 5 dòng: chỉ những gì quan trọng nhất trên mọi kênh, mỗi dòng nói thuộc kênh nào. Không có gì đáng kể thì nói một câu ngắn. Nếu không đọc được email, thêm một dòng nói rõ. Kết thúc bằng khối đề xuất của kênh chính. Đừng giao việc mới.",
+  ].join("\n");
+
+const digests = (channelsFile: string) =>
+  [
+    {
+      id: "openduet-digest-morning",
+      title: "Quét sáng",
+      timeOfDay: "06:00",
+      prompt: morningSweep(channelsFile),
+    },
+    {
+      id: "openduet-digest-evening",
+      title: "Tổng kết tối",
+      timeOfDay: "21:00",
+      prompt:
+        "Tổng kết tối. Xem các phiên phụ bạn đã giao hôm nay. Viết tối đa 5 dòng: đã xong gì, còn dở gì, có gì cần người dùng quyết trước khi ngủ. Không có gì thì nói một câu ngắn. Đừng giao việc mới.",
+    },
+  ] as const;
 
 // Runs in the main session, so the reply reaches the user as a chat message and a push.
 const ensureDigests = Effect.fn("DuetConductor.ensureDigests")(function* (projectId: ProjectId) {
@@ -77,14 +90,26 @@ const ensureDigests = Effect.fn("DuetConductor.ensureDigests")(function* (projec
   const threads = yield* ThreadManagement.ThreadManagementService;
   const shell = yield* threads.getThreadShell(DUET_MAIN_THREAD_ID);
   if (shell === null) return;
-  for (const digest of DIGESTS) {
+  const config = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  for (const digest of digests(path.join(config.baseDir, "duet", "channels.json"))) {
     const id = ScheduledTaskId.make(digest.id);
-    if ((yield* scheduled.find(id)) !== null) continue;
+    const existing = yield* scheduled.find(id);
+    // Rewritten when openduet changes what it asks; a user's on/off choice is kept.
+    if (
+      existing !== null &&
+      existing.prompt === digest.prompt &&
+      existing.title === digest.title &&
+      existing.schedule.type === "fixed_time" &&
+      existing.schedule.timeOfDay === digest.timeOfDay
+    ) {
+      continue;
+    }
     yield* scheduled.upsert({
       id,
       title: digest.title,
       prompt: digest.prompt,
-      enabled: true,
+      enabled: existing?.enabled ?? true,
       schedule: { type: "fixed_time", timeOfDay: digest.timeOfDay },
       projectId,
       threadId: DUET_MAIN_THREAD_ID,
