@@ -101,6 +101,8 @@ export function App() {
   const [connection, setConnection] = useState<DuetConnection | null>(null);
   // Channel id to its secretary session, as the server opened it.
   const [sessions, setSessions] = useState<Record<string, string>>({});
+  // Channel id to what its secretary is told about itself, for a session's first message.
+  const [briefs, setBriefs] = useState<Record<string, string>>({});
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
   // Kept for the tab's life, so the refresh button reloads into the same screen.
@@ -290,7 +292,9 @@ export function App() {
     const open = () => {
       openChannelSession(channel.id, channelTitle).then(
         (opened) => {
-          if (!stopped) setSessions((current) => ({ ...current, [channel.id]: opened }));
+          if (stopped) return;
+          setSessions((current) => ({ ...current, [channel.id]: opened.threadId }));
+          setBriefs((current) => ({ ...current, [channel.id]: opened.brief }));
         },
         () => {
           // oxlint-disable-next-line effecttsgo/global-timers -- a React retry while the server's providers start, outside an Effect runtime
@@ -334,6 +338,11 @@ export function App() {
     void setTodoDone(id, done).catch(() => refreshChannels());
   };
   // Sends from the chat box, showing the message at once instead of after the server echoes it.
+  // A session with no messages yet has not been told it is this channel's secretary.
+  const firstOfSession = (channelId: string) => {
+    const brief = briefs[channelId] ?? "";
+    return brief !== "" && messages.length === 0 && !busy ? `${brief}\n\n` : "";
+  };
   const sendChat = (typed: string, attachments: ReadonlyArray<ChatAttachment> = []) => {
     if (connection === null) return Promise.reject(new Error("Chưa kết nối"));
     const text = typed === "" ? ATTACHMENTS_ONLY : typed;
@@ -367,7 +376,9 @@ export function App() {
     }
     return connection
       .send(
-        channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`,
+        channel.id === MAIN_CHANNEL_ID
+          ? text
+          : `${firstOfSession(channel.id)}${channelPrefix(channel)}${text}`,
         busy,
         undefined,
         attachments,
@@ -443,7 +454,8 @@ export function App() {
           onChannelInfo={() => setChannelSheet("edit")}
           onRestart={(mode) =>
             openChannelSession(channel.id, channel.title, mode).then((opened) => {
-              setSessions((current) => ({ ...current, [channel.id]: opened }));
+              setSessions((current) => ({ ...current, [channel.id]: opened.threadId }));
+              setBriefs((current) => ({ ...current, [channel.id]: opened.brief }));
             })
           }
           onOpenTask={openSession}
@@ -542,7 +554,7 @@ export function App() {
                 connection === null
                   ? Promise.reject(new Error("Chưa kết nối"))
                   : connection.send(
-                      `${channel.id === MAIN_CHANNEL_ID ? "" : channelPrefix(channel)}[Việc mới] ${text}`,
+                      `${channel.id === MAIN_CHANNEL_ID ? "" : `${firstOfSession(channel.id)}${channelPrefix(channel)}`}[Việc mới] ${text}`,
                       busy,
                     )
               }

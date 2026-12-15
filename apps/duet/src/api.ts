@@ -121,7 +121,7 @@ export async function openChannelSession(
   id: string,
   title: string,
   fresh: "keep" | "blank" | "remember" = "keep",
-): Promise<string> {
+): Promise<{ readonly threadId: string; readonly brief: string }> {
   const response = await postJson("/api/duet/channels/session", {
     id,
     title,
@@ -129,7 +129,8 @@ export async function openChannelSession(
     remember: fresh === "remember",
   });
   if (!response.ok) throw new Error("Chưa mở được phiên của kênh");
-  return ((await response.json()) as { threadId: string }).threadId;
+  const body = (await response.json()) as { threadId: string; brief?: string };
+  return { threadId: body.threadId, brief: body.brief ?? "" };
 }
 
 export async function setTodoDone(id: string, done: boolean): Promise<void> {

@@ -112,6 +112,10 @@ export class DuetHeartbeat extends Context.Service<
   }
 >()("t3/duet/Heartbeat/DuetHeartbeat") {}
 
+/** What a channel's secretary is told about itself, before its first turn. */
+export const channelRole = (memoryFile: string) =>
+  `Bạn là thư ký của một kênh, không phải thư ký chính (threadId ${DUET_MAIN_THREAD_ID}); việc quan trọng gửi lên theo mục "Các tầng báo cáo" trong chỉ dẫn. Sổ nhớ của kênh này là file ${memoryFile}. Ghi vào đó theo mục "Sổ nhớ" trong chỉ dẫn.`;
+
 // Enough of the old chat to pick up where it left off, small enough not to crowd the new session.
 const CARRY_MESSAGES = 40;
 const CARRY_MESSAGE_CHARS = 1_500;
@@ -799,9 +803,9 @@ const make = Effect.gen(function* () {
             .pipe(Effect.orElseSucceed(() => ""))).trim()
         : "";
       const chat = input.remember ? yield* recentChat(input.carryFrom) : null;
-      const parts = [
-        `Bạn là thư ký của một kênh, không phải thư ký chính (threadId ${DUET_MAIN_THREAD_ID}); việc quan trọng gửi lên theo mục "Các tầng báo cáo" trong chỉ dẫn. Sổ nhớ của kênh này là file ${input.memoryFile}. Ghi vào đó theo mục "Sổ nhớ" trong chỉ dẫn.`,
-      ];
+      // Nothing to remember: no turn just to say hello. The role rides on the user's first message.
+      if (notes === "" && chat === null) return;
+      const parts = [channelRole(input.memoryFile)];
       if (notes !== "") parts.push(`Sổ nhớ hiện có:\n\n${notes}`);
       if (chat !== null) {
         parts.push(
@@ -809,9 +813,7 @@ const make = Effect.gen(function* () {
         );
       }
       parts.push(
-        notes === "" && chat === null
-          ? "Đây là phiên mới, chưa có gì để nhớ. Chào người dùng bằng một câu ngắn rằng bạn sẵn sàng."
-          : "Đây là phiên mới, người dùng muốn bạn nhớ việc cũ. Viết lại sổ nhớ cho đủ, rồi trả lời người dùng bằng bản tóm tắt ngắn những gì bạn nhớ: việc đang làm, đã quyết gì, còn dở gì, phiên phụ nào đang chạy. Không kèm đề xuất.",
+        "Đây là phiên mới, người dùng muốn bạn nhớ việc cũ. Viết lại sổ nhớ cho đủ, rồi trả lời người dùng bằng bản tóm tắt ngắn những gì bạn nhớ: việc đang làm, đã quyết gì, còn dở gì, phiên phụ nào đang chạy. Không kèm đề xuất.",
       );
       yield* engine.dispatch({
         type: "message.dispatch",

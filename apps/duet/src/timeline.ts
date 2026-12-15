@@ -71,7 +71,10 @@ export const channelPrefix = (channel: Channel) => {
   return `[Kênh ${parts.join(" · ")}] `;
 };
 
-export const stripChannelPrefix = (text: string) => text.replace(CHANNEL_PREFIX, "");
+// What a new channel session is told about itself, sent ahead of the user's first message.
+const BRIEF = /^<openduet-brief>[\s\S]*?<\/openduet-brief>\n\n/;
+export const stripChannelPrefix = (text: string) =>
+  text.replace(BRIEF, "").replace(CHANNEL_PREFIX, "");
 
 // Wake notes name the sub-session as `threadId <id>` (T3's completion notice and the heartbeat's
 // question relay both do).

@@ -17,7 +17,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
 import { channelMemoryFile, channelThreadId, ensureChannelSession } from "./Conductor.ts";
-import { DuetHeartbeat } from "./Heartbeat.ts";
+import { channelRole, DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
 // Same session as the web app (cookie, origin-checked by EnvironmentAuth), same scopes as its RPCs.
@@ -256,7 +256,9 @@ const channelSessionRoute = HttpRouter.add(
               : [],
         });
       }
-      return HttpServerResponse.jsonUnsafe({ threadId });
+      // The client puts this before the first message of a session that has none yet.
+      const brief = `<openduet-brief>\n${channelRole(yield* channelMemoryFile(input.id))}\n</openduet-brief>`;
+      return HttpServerResponse.jsonUnsafe({ threadId, brief });
     }).pipe(
       Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest }),
       Effect.catchCause((cause) =>
