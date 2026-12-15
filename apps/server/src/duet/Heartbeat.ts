@@ -30,17 +30,24 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
-import { isConductorThread } from "./Conductor.ts";
+import { DUET_MAIN_THREAD_ID, isConductorThread } from "./Conductor.ts";
 import { DuetPush, type PushMessage } from "./Push.ts";
 
 const STUCK_AFTER = Duration.minutes(10);
 // A secretary run this long without any event is hung; stopping it lets the next message start.
 const CONDUCTOR_HUNG_AFTER = Duration.minutes(15);
-// T3 holds a thread's queue after a provider failure until someone presses resume. The phone has
-// no such button, so the heartbeat resumes it, with a cap so a provider that keeps failing does
-// not loop.
+// T3 holds a thread's queue after a provider failure until someone presses resume, and every
+// message sent meanwhile joins the hold. The phone has no such button, so the heartbeat resumes
+// it; a provider that keeps failing gets five tries per ten minutes, then the next window.
 const RESUME_DELAY = Duration.seconds(5);
-const MAX_RESUMES = 5;
+const RESUME_WINDOW = Duration.minutes(10);
+const MAX_RESUMES_PER_WINDOW = 5;
+// A turn cut off mid-reply (the model connection dropped) gets one automatic "continue".
+const CONTINUE_DELAY = Duration.seconds(5);
+const CONTINUE_PREFIX = "openduet:continue:";
+const CONTINUE_TEXT =
+  "[openduet] Lượt trước bị ngắt giữa chừng do lỗi kết nối tới model. Làm tiếp từ chỗ dừng. Lệnh nào làm thay đổi trạng thái thì kiểm tra xem nó đã chạy hay đang chạy chưa trước khi chạy lại. Nếu việc đã xong thì chỉ báo ngắn.";
+const SWEEP_TRACKED_FOR = Duration.days(3);
 const BATCH_WINDOW = Duration.seconds(3);
 const MAX_LISTED = 40;
 const QUIET_FROM_HOUR = 22;
@@ -215,51 +222,131 @@ const make = Effect.gen(function* () {
     yield* flush.pipe(Effect.delay(BATCH_WINDOW), Effect.forkIn(scope));
   });
 
-  const conductors = new Map<ThreadId, { lastActivityAt: number; resumes: number }>();
+  const conductors = new Map<ThreadId, { lastActivityAt: number }>([
+    [DUET_MAIN_THREAD_ID, { lastActivityAt: startedAt }],
+  ]);
   const conductorState = (threadId: ThreadId, now: number) => {
     const known = conductors.get(threadId);
     if (known !== undefined) return known;
-    const created = { lastActivityAt: now, resumes: 0 };
+    const created = { lastActivityAt: now };
     conductors.set(threadId, created);
     return created;
   };
+  const resumesAt = new Map<ThreadId, Array<number>>();
+  const resumeNotified = new Set<ThreadId>();
+  const interruptedByUs = new Set<string>();
+
+  const isWatched = (threadId: ThreadId) => isConductorThread(threadId) || tracked.has(threadId);
+  const nameOf = (threadId: ThreadId) =>
+    isConductorThread(threadId) ? Effect.succeed("Thư ký") : titleOf(threadId);
 
   const resumeHeldQueue = Effect.fn("DuetHeartbeat.resumeHeldQueue")(function* (
-    conductor: ThreadId,
+    threadId: ThreadId,
     scope: Scope.Scope,
   ) {
-    const { runs } = yield* threads.getThreadRecords(conductor, ["runs"]);
+    const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
     if (!runs.some((run) => run.status === "queued" && run.queueHeld === true)) return;
-    const state = conductorState(conductor, yield* nowMillis);
-    if (state.resumes >= MAX_RESUMES) return;
-    state.resumes += 1;
-    if (state.resumes === MAX_RESUMES) {
+    const now = yield* nowMillis;
+    const recent = (resumesAt.get(threadId) ?? []).filter(
+      (at) => now - at < Duration.toMillis(RESUME_WINDOW),
+    );
+    if (recent.length >= MAX_RESUMES_PER_WINDOW) {
+      resumesAt.set(threadId, recent);
+      if (resumeNotified.has(threadId)) return;
+      resumeNotified.add(threadId);
       yield* notify(
         {
           title: "openduet",
-          body: "Thư ký lỗi nhiều lần liên tiếp. Tin của bạn vẫn còn, gửi lại một tin để thử tiếp.",
-          tag: `held:${conductor}`,
+          body: `${yield* nameOf(threadId)} lỗi nhiều lần liên tiếp. Tin của bạn vẫn giữ nguyên, vài phút nữa sẽ tự thử lại.`,
+          tag: `held:${threadId}`,
           urgency: "high",
         },
         true,
         scope,
       );
+      return;
     }
-    const now = yield* nowMillis;
+    resumesAt.set(threadId, [...recent, now]);
     yield* engine
       .dispatch({
         type: "queue.resume",
-        commandId: CommandId.make(`openduet:resume:${conductor}:${now}`),
-        threadId: conductor,
+        commandId: CommandId.make(`openduet:resume:${threadId}:${now}`),
+        threadId,
       })
       .pipe(
         Effect.delay(RESUME_DELAY),
-        Effect.tap(() => Effect.logInfo("openduet resumed a held queue", { conductor })),
+        Effect.tap(() => Effect.logInfo("openduet resumed a held queue", { threadId })),
         Effect.catchCause((cause) =>
-          Effect.logWarning("resuming openduet queue failed", { conductor, cause }),
+          Effect.logWarning("resuming openduet queue failed", { threadId, cause }),
         ),
         Effect.forkIn(scope),
       );
+  });
+
+  // The message id is the run's, so the server applies it once however often this runs.
+  const continueCutRun = Effect.fn("DuetHeartbeat.continueCutRun")(function* (
+    threadId: ThreadId,
+    run: OrchestrationV2Run,
+    scope: Scope.Scope,
+  ) {
+    const cut =
+      run.status === "failed" || (run.status === "interrupted" && interruptedByUs.has(run.id));
+    if (!cut) return;
+    if (run.userMessageId.startsWith(CONTINUE_PREFIX)) {
+      yield* notify(
+        {
+          title: "openduet",
+          body: `${yield* nameOf(threadId)} bị ngắt lần nữa sau khi tự làm tiếp. Mở app nhắn một tin để thử lại.`,
+          tag: `cut:${threadId}`,
+          urgency: "high",
+        },
+        true,
+        scope,
+      );
+      return;
+    }
+    const id = `${CONTINUE_PREFIX}${run.id}`;
+    yield* Effect.gen(function* () {
+      const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+      // A message sent since (or T3's own restart continuation) already moves the thread on.
+      if (runs.some((other) => other.ordinal > run.ordinal)) return;
+      yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(id),
+        threadId,
+        messageId: MessageId.make(id),
+        text: CONTINUE_TEXT,
+        notification: {
+          source: { kind: "system" },
+          outcome: "updated",
+          summary: "Continue after a cut-off turn",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      yield* Effect.logInfo("openduet continued a cut-off turn", { threadId, runId: run.id });
+    }).pipe(
+      Effect.delay(CONTINUE_DELAY),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("continuing an openduet turn failed", { threadId, cause }),
+      ),
+      Effect.forkIn(scope),
+    );
+  });
+
+  const recover = Effect.fn("DuetHeartbeat.recover")(function* (
+    threadId: ThreadId,
+    run: OrchestrationV2Run,
+    scope: Scope.Scope,
+  ) {
+    if (run.status === "completed") {
+      resumesAt.delete(threadId);
+      resumeNotified.delete(threadId);
+    }
+    yield* continueCutRun(threadId, run, scope);
+    yield* resumeHeldQueue(threadId, scope);
   });
 
   const titleOf = (threadId: ThreadId) =>
@@ -376,12 +463,10 @@ const make = Effect.gen(function* () {
       return;
     }
     if (isConductorThread(event.threadId)) {
-      const state = conductorState(event.threadId, now);
-      state.lastActivityAt = now;
+      conductorState(event.threadId, now).lastActivityAt = now;
       if (event.type === "run.updated") {
-        if (event.payload.status === "completed") state.resumes = 0;
         yield* onMainRunEnded(event.threadId, event.payload, scope);
-        yield* resumeHeldQueue(event.threadId, scope);
+        yield* recover(event.threadId, event.payload, scope);
       }
       if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
         yield* onMainRequest(event.threadId, event.payload, scope);
@@ -392,6 +477,7 @@ const make = Effect.gen(function* () {
     if (task === undefined) return;
     task.lastActivityAt = now;
     task.stuckNotified = false;
+    if (event.type === "run.updated") yield* recover(event.threadId, event.payload, scope);
     if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
       yield* onSubSessionRequest(event.threadId, task.parent, event.payload, scope);
     }
@@ -410,6 +496,7 @@ const make = Effect.gen(function* () {
       const hung = runs.find((run) => run.status === "running" || run.status === "starting");
       if (hung === undefined) continue;
       state.lastActivityAt = now;
+      interruptedByUs.add(hung.id);
       yield* Effect.logWarning("openduet interrupting a hung secretary run", {
         conductor,
         runId: hung.id,
@@ -421,6 +508,21 @@ const make = Effect.gen(function* () {
         runId: hung.id,
         reason: "openduet: no progress",
       });
+    }
+    // Catches holds that no event will report, such as one left from before a server restart.
+    const sweep = [
+      ...conductors.keys(),
+      ...[...tracked]
+        .filter(([, task]) => now - task.trackedAt < Duration.toMillis(SWEEP_TRACKED_FOR))
+        .map(([threadId]) => threadId),
+    ];
+    for (const threadId of sweep) {
+      if (!isWatched(threadId)) continue;
+      yield* resumeHeldQueue(threadId, scope).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("openduet held-queue sweep failed", { threadId, cause }),
+        ),
+      );
     }
     for (const [threadId, task] of tracked) {
       if (task.stuckNotified || now - task.lastActivityAt < Duration.toMillis(STUCK_AFTER))
