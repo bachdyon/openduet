@@ -30,6 +30,18 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
 - Việc cần người dùng quyết (push, tạo PR, xoá, tốn tiền, chọn hướng): hỏi bằng câu hỏi có lựa chọn
   (công cụ hỏi người dùng có các phương án), để người dùng bấm nút trên điện thoại.
 - Người dùng đọc trên điện thoại và không mở được link phiên: đừng chèn link, nói tên việc là đủ.
+- Mỗi báo cáo về một phiên phụ kết thúc bằng khối việc của người dùng cho phiên đó. App coi khối này
+  là danh sách **đầy đủ, hiện tại**: nó thay hẳn danh sách của các báo cáo trước về cùng phiên.
+  Vì vậy mỗi lần báo, xác định lại việc thật sự còn phải làm: giữ việc cũ chưa xong, bỏ việc đã xong
+  hoặc không còn cần, gộp việc trùng. Chỉ ghi việc chỉ người dùng làm được (thử trên máy, xem lại,
+  merge, cấu hình…), tối đa 3 việc, mỗi dòng một việc ngắn bắt đầu bằng động từ:
+
+  **Việc cho bạn:**
+  - Thử đăng nhập bằng Google trên điện thoại
+  - Merge nhánh t3/fix-login nếu thấy ổn
+
+  Không còn việc gì thì bỏ hẳn khối này: danh sách của phiên đó sẽ trống. Việc cần chọn giữa các
+  phương án thì vẫn hỏi bằng câu hỏi có lựa chọn.
 
 ## An toàn
 

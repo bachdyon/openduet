@@ -172,8 +172,25 @@ const removeChannelRoute = HttpRouter.add(
   ),
 );
 
+const todoDoneRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/todos/done",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const channels = yield* DuetChannels;
+      const input = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({ id: Schema.String.check(Schema.isMaxLength(200)), done: Schema.Boolean }),
+      );
+      yield* channels.setTodoDone(input);
+      return HttpServerResponse.jsonUnsafe({ ok: true });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
 export const routes = Layer.mergeAll(
   channelsRoute,
+  todoDoneRoute,
   saveChannelRoute,
   removeChannelRoute,
   pushKeyRoute,

@@ -1061,3 +1061,92 @@ code {
   font-weight: 500;
   color: var(--bad);
 }
+
+.section-note {
+  margin: -4px 22px 8px;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.row.todo {
+  align-items: flex-start;
+  gap: 12px;
+}
+.todo-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.6px solid var(--line2);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.row.todo.done .todo-check,
+.report-todo.done .todo-check {
+  background: var(--sage);
+  border-color: var(--sage);
+}
+.todo-body {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  min-width: 0;
+}
+.todo-body b {
+  font-weight: 500;
+  line-height: 1.35;
+}
+.row.todo.done .todo-body b {
+  color: var(--ink3);
+  text-decoration: line-through;
+}
+.more {
+  display: block;
+  margin: 10px 18px 0 auto;
+  padding: 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.more + .list {
+  margin-top: 8px;
+}
+
+.report-todos {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.report-todos > b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+  margin-bottom: 2px;
+}
+.report-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 0;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.report-todo .todo-check {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+.report-todo.done > span:last-child {
+  color: var(--ink3);
+  text-decoration: line-through;
+}
+.report-todo.stale {
+  margin: 0;
+  padding-left: 30px;
+  color: var(--ink3);
+}

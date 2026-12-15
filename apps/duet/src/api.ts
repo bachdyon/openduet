@@ -80,12 +80,13 @@ export interface ChannelInput {
 export interface ChannelState {
   readonly channels: ReadonlyArray<StoredChannel>;
   readonly hiddenProjects: ReadonlyArray<string>;
+  readonly doneTodos: ReadonlyArray<string>;
   readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
 }
 
 export async function fetchChannels(): Promise<ChannelState> {
   const response = await fetch("/api/duet/channels", { credentials: "same-origin" });
-  if (!response.ok) return { channels: [], hiddenProjects: [], projects: [] };
+  if (!response.ok) return { channels: [], hiddenProjects: [], doneTodos: [], projects: [] };
   return (await response.json()) as ChannelState;
 }
 
@@ -101,6 +102,11 @@ export async function saveChannel(input: ChannelInput): Promise<StoredChannel> {
   const response = await postJson("/api/duet/channels/save", input);
   if (!response.ok) throw new Error("Không lưu được kênh");
   return ((await response.json()) as { channel: StoredChannel }).channel;
+}
+
+export async function setTodoDone(id: string, done: boolean): Promise<void> {
+  const response = await postJson("/api/duet/todos/done", { id, done });
+  if (!response.ok) throw new Error("Không lưu được");
 }
 
 export async function removeChannel(id: string, projectId: string | null): Promise<void> {

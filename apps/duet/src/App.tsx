@@ -21,6 +21,7 @@ import {
   type PushState,
   removeChannel,
   saveChannel,
+  setTodoDone,
 } from "./api.ts";
 import {
   type ConnectionStatus,
@@ -34,10 +35,14 @@ import { RichText } from "./RichText.tsx";
 import {
   buildChannels,
   buildTimeline,
+  buildTodos,
   type Channel,
   channelPrefix,
   MAIN_CHANNEL_ID,
   type MainMessage,
+  splitReport,
+  type Todo,
+  todoId,
   taskLabel,
   taskTone,
 } from "./timeline.ts";
@@ -59,6 +64,7 @@ const ago = (iso: string | null) => {
 
 // Remembers which finished sub-sessions the user has opened, to mark the rest as new.
 const SEEN_KEY = "openduet.seen";
+const CHANNEL_KEY = "openduet.channel";
 const loadSeen = (): Record<string, string> => {
   try {
     return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as Record<string, string>;
@@ -77,7 +83,13 @@ export function App() {
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
   const [tab, setTab] = useState<Tab>("chat");
-  const [channelKey, setChannelKey] = useState(MAIN_CHANNEL_ID);
+  const [channelKey, setChannelKeyState] = useState(
+    () => localStorage.getItem(CHANNEL_KEY) ?? MAIN_CHANNEL_ID,
+  );
+  const setChannelKey = (id: string) => {
+    localStorage.setItem(CHANNEL_KEY, id);
+    setChannelKeyState(id);
+  };
   const [drawer, setDrawer] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
@@ -86,6 +98,7 @@ export function App() {
   const [stored, setStored] = useState<ChannelState>({
     channels: [],
     hiddenProjects: [],
+    doneTodos: [],
     projects: [],
   });
   const [channelSheet, setChannelSheet] = useState<"new" | "edit" | null>(null);
@@ -164,6 +177,19 @@ export function App() {
   const channels = buildChannels(tasks, questions.length, stored);
   const channel = channels.find((candidate) => candidate.id === channelKey) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
+  const { todos, reported, questionChannelIds } = buildTodos(messages, tasks, channels);
+  const doneTodos = new Set(stored.doneTodos);
+  const openTodos = todos.filter((todo) => !doneTodos.has(todo.id));
+  const toggleTodo = (id: string) => {
+    const done = !doneTodos.has(id);
+    setStored((current) => ({
+      ...current,
+      doneTodos: done
+        ? [...current.doneTodos, id]
+        : current.doneTodos.filter((other) => other !== id),
+    }));
+    void setTodoDone(id, done).catch(() => refreshChannels());
+  };
   const unread = tasks.filter((task) => isUnread(task, seen)).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
 
@@ -218,20 +244,25 @@ export function App() {
           onChannelInfo={() => setChannelSheet("edit")}
           onOpenTask={openSession}
           onDecide={decide}
+          currentTodos={new Set(todos.map((todo) => todo.id))}
+          doneTodos={doneTodos}
+          onToggleTodo={toggleTodo}
         />
       ) : null}
       {tab === "todo" ? (
         <TodoView
+          channel={channel}
           approvals={approvals}
           questions={questions}
+          questionChannelIds={questionChannelIds}
+          todos={todos}
+          doneTodos={doneTodos}
+          reported={reported}
           tasks={tasks}
           onMenu={() => setDrawer(true)}
+          onToggleTodo={toggleTodo}
           onOpenTask={openSession}
-          onDecide={decide}
-          onOpenChat={() => {
-            setChannelKey(MAIN_CHANNEL_ID);
-            goTab("chat");
-          }}
+          onOpenChat={() => goTab("chat")}
         />
       ) : null}
       {tab === "machine" ? (
@@ -319,7 +350,7 @@ export function App() {
             <TabButton
               icon="tasks"
               label="Việc cần làm"
-              count={approvals.length + questions.length}
+              count={approvals.length + questions.length + openTodos.length}
               active={tab === "todo" && !sheetOpen}
               onClick={() => goTab("todo")}
             />
@@ -362,7 +393,7 @@ export function App() {
               onClick={() => {
                 setChannelKey(item.id);
                 setDrawer(false);
-                goTab("chat");
+                goTab(tab === "todo" ? "todo" : "chat");
               }}
             >
               <ChannelIcon channel={item} />
@@ -483,6 +514,9 @@ function ChatView(props: {
   readonly onChannelInfo: () => void;
   readonly onOpenTask: (threadId: string) => void;
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+  readonly currentTodos: ReadonlySet<string>;
+  readonly doneTodos: ReadonlySet<string>;
+  readonly onToggleTodo: (id: string) => void;
 }) {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
@@ -573,7 +607,13 @@ function ChatView(props: {
                 <ThreadLine task={header} onOpen={() => props.onOpenTask(header.threadId)} />
               ) : null}
               <div className="ai">
-                <RichText text={item.text} />
+                <ReportBody
+                  text={item.text}
+                  scope={item.task?.threadId ?? "chat"}
+                  current={props.currentTodos}
+                  done={props.doneTodos}
+                  onToggle={props.onToggleTodo}
+                />
                 {item.launched.map((launched) => (
                   <button
                     key={launched.threadId}
@@ -785,35 +825,139 @@ function Composer(props: {
   );
 }
 
+function ReportBody(props: {
+  readonly text: string;
+  readonly scope: string;
+  readonly current: ReadonlySet<string>;
+  readonly done: ReadonlySet<string>;
+  readonly onToggle: (id: string) => void;
+}) {
+  const report = splitReport(props.text);
+  return (
+    <>
+      <RichText text={report.body} />
+      {report.todos.length > 0 ? (
+        <div className="report-todos">
+          <b>Việc cho bạn</b>
+          {report.todos.map((text) => {
+            const id = todoId(props.scope, text);
+            const done = props.done.has(id);
+            // A later report on the same sub-session replaced this list.
+            if (!props.current.has(id) && !done) {
+              return (
+                <p key={id} className="report-todo stale">
+                  {text}
+                </p>
+              );
+            }
+            return (
+              <button
+                key={id}
+                type="button"
+                role="checkbox"
+                aria-checked={done}
+                className={`report-todo${done ? " done" : ""}`}
+                onClick={() => props.onToggle(id)}
+              >
+                <span className="todo-check">{done ? <Icon name="check" size={13} /> : null}</span>
+                <span>{text}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function TodoView(props: {
+  readonly channel: Channel;
   readonly approvals: ReadonlyArray<DuetTask>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
+  readonly questionChannelIds: ReadonlyArray<string>;
+  readonly todos: ReadonlyArray<Todo>;
+  readonly doneTodos: ReadonlySet<string>;
+  readonly reported: ReadonlySet<string>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly onMenu: () => void;
+  readonly onToggleTodo: (id: string) => void;
   readonly onOpenTask: (threadId: string) => void;
-  readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
   readonly onOpenChat: () => void;
 }) {
-  const troubled = props.tasks.filter((task) => task.stuck || task.status === "failed");
+  const [showDone, setShowDone] = useState(false);
+  const scoped = (channel: Channel) => {
+    const isMain = channel.id === MAIN_CHANNEL_ID;
+    const ownsTask = (task: DuetTask) =>
+      isMain || (channel.projectId !== null && task.projectId === channel.projectId);
+    const inChannel = (ids: ReadonlyArray<string>) => isMain || ids.includes(channel.id);
+    const todos = props.todos.filter((todo) => inChannel(todo.channelIds));
+    return {
+      questions: inChannel(props.questionChannelIds) ? props.questions : [],
+      approvals: props.approvals.filter(ownsTask),
+      troubled: props.tasks.filter(
+        (task) =>
+          (task.stuck || (task.status === "failed" && !props.reported.has(task.threadId))) &&
+          ownsTask(task),
+      ),
+      open: todos.filter((todo) => !props.doneTodos.has(todo.id)),
+      done: todos.filter((todo) => props.doneTodos.has(todo.id)),
+    };
+  };
+  const { channel } = props;
+  const view = scoped(channel);
   const nothing =
-    props.approvals.length === 0 && props.questions.length === 0 && troubled.length === 0;
+    view.approvals.length === 0 &&
+    view.questions.length === 0 &&
+    view.troubled.length === 0 &&
+    view.open.length === 0;
+  const todoRow = (todo: Todo) => {
+    const done = props.doneTodos.has(todo.id);
+    return (
+      <div key={todo.id} className={`row todo${done ? " done" : ""}`}>
+        <button
+          type="button"
+          className="todo-check"
+          role="checkbox"
+          aria-checked={done}
+          aria-label={done ? "Bỏ đánh dấu xong" : "Đánh dấu xong"}
+          onClick={() => props.onToggleTodo(todo.id)}
+        >
+          {done ? <Icon name="check" size={15} /> : null}
+        </button>
+        <button
+          type="button"
+          className="grow todo-body"
+          onClick={() =>
+            todo.task === null ? props.onOpenChat() : props.onOpenTask(todo.task.threadId)
+          }
+        >
+          <b>{todo.text}</b>
+          <small className="ellipsis">
+            {todo.task === null ? "Thư ký" : todo.task.title} · {clock.format(todo.at)}
+          </small>
+        </button>
+      </div>
+    );
+  };
   return (
     <>
       <TopBar onMenu={props.onMenu} />
       <main className="page">
         <h1>Việc cần làm</h1>
-        <p className="lead">Những gì đang chờ bạn, gom từ mọi kênh</p>
+        <p className="lead">
+          {channel.id === MAIN_CHANNEL_ID ? "Gom từ mọi kênh" : `Trong kênh ${channel.title}`}
+        </p>
         {nothing ? (
           <div className="list empty-card">
             <Icon name="check" />
             <p>Không có gì chờ bạn. Thư ký sẽ báo khi cần.</p>
           </div>
         ) : null}
-        {props.questions.length > 0 || props.approvals.length > 0 ? (
+        {view.questions.length > 0 || view.approvals.length > 0 ? (
           <>
             <h2>Chờ bạn</h2>
             <div className="list">
-              {props.questions.map((request) => (
+              {view.questions.map((request) => (
                 <button
                   key={request.requestId}
                   type="button"
@@ -830,7 +974,7 @@ function TodoView(props: {
                   <Icon name="chevron" size={18} />
                 </button>
               ))}
-              {props.approvals.map((task) => (
+              {view.approvals.map((task) => (
                 <button
                   key={task.threadId}
                   type="button"
@@ -853,11 +997,26 @@ function TodoView(props: {
             </div>
           </>
         ) : null}
-        {troubled.length > 0 ? (
+        {view.open.length > 0 || view.done.length > 0 ? (
+          <>
+            <h2>Việc của bạn</h2>
+            <p className="section-note">Từ báo cáo của các phiên phụ</p>
+            {view.open.length > 0 ? <div className="list">{view.open.map(todoRow)}</div> : null}
+            {view.done.length > 0 ? (
+              <>
+                <button type="button" className="more" onClick={() => setShowDone(!showDone)}>
+                  {showDone ? "Ẩn việc đã xong" : `Hiện ${view.done.length} việc đã xong`}
+                </button>
+                {showDone ? <div className="list">{view.done.map(todoRow)}</div> : null}
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {view.troubled.length > 0 ? (
           <>
             <h2>Cần xem lại</h2>
             <div className="list">
-              {troubled.map((task) => (
+              {view.troubled.map((task) => (
                 <button
                   key={task.threadId}
                   type="button"

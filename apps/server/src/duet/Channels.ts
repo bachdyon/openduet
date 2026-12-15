@@ -32,6 +32,8 @@ const ChannelsJson = Schema.Struct({
   channels: Schema.Array(DuetChannel),
   /** Projects whose automatic channel the user removed. */
   hiddenProjects: Schema.Array(Schema.String),
+  /** To-dos the user ticked off, by the id the app derives from the report that listed them. */
+  doneTodos: Schema.optional(Schema.Array(Schema.String)),
 });
 type ChannelsState = typeof ChannelsJson.Type;
 
@@ -58,12 +60,17 @@ export class DuetChannels extends Context.Service<
     readonly list: Effect.Effect<{
       readonly channels: ReadonlyArray<DuetChannel>;
       readonly hiddenProjects: ReadonlyArray<string>;
+      readonly doneTodos: ReadonlyArray<string>;
       readonly projects: ReadonlyArray<DuetProjectChoice>;
     }>;
     readonly save: (input: typeof SaveChannelInput.Type) => Effect.Effect<DuetChannel | null>;
     readonly remove: (input: {
       readonly id: string;
       readonly projectId: string | null;
+    }) => Effect.Effect<void>;
+    readonly setTodoDone: (input: {
+      readonly id: string;
+      readonly done: boolean;
     }) => Effect.Effect<void>;
   }
 >()("t3/duet/Channels/DuetChannels") {}
@@ -110,7 +117,12 @@ const make = Effect.gen(function* () {
 
   const list = Effect.gen(function* () {
     const current = yield* Ref.get(state);
-    return { ...current, projects: yield* projectChoices };
+    return {
+      channels: current.channels,
+      hiddenProjects: current.hiddenProjects,
+      doneTodos: current.doneTodos ?? [],
+      projects: yield* projectChoices,
+    };
   });
 
   const save = Effect.fn("DuetChannels.save")(function* (input: typeof SaveChannelInput.Type) {
@@ -142,6 +154,7 @@ const make = Effect.gen(function* () {
       createdAt: existing?.createdAt ?? DateTime.formatIso(yield* DateTime.now),
     };
     yield* Ref.set(state, {
+      ...current,
       channels: [...current.channels.filter((other) => other.id !== id), channel],
       hiddenProjects: current.hiddenProjects.filter((projectId) => projectId !== input.projectId),
     });
@@ -154,6 +167,7 @@ const make = Effect.gen(function* () {
     readonly projectId: string | null;
   }) {
     yield* Ref.update(state, (current) => ({
+      ...current,
       channels: current.channels.filter((existing) => existing.id !== input.id),
       hiddenProjects:
         input.projectId === null || current.hiddenProjects.includes(input.projectId)
@@ -163,7 +177,19 @@ const make = Effect.gen(function* () {
     yield* persist;
   });
 
-  return { list, save, remove } satisfies DuetChannels["Service"];
+  // Only the newest ids matter: old reports scroll out of the conversation the app reads.
+  const setTodoDone = Effect.fn("DuetChannels.setTodoDone")(function* (input: {
+    readonly id: string;
+    readonly done: boolean;
+  }) {
+    yield* Ref.update(state, (current) => {
+      const rest = (current.doneTodos ?? []).filter((id) => id !== input.id);
+      return { ...current, doneTodos: input.done ? [...rest, input.id].slice(-500) : rest };
+    });
+    yield* persist;
+  });
+
+  return { list, save, remove, setTodoDone } satisfies DuetChannels["Service"];
 });
 
 export const layer = Layer.effect(DuetChannels, make);
