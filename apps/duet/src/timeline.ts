@@ -225,7 +225,25 @@ export interface Todo {
   readonly text: string;
   readonly task: DuetTask | null;
   readonly at: number;
+  /** What the suggestion is about: the reply's last paragraph, where it states what it needs. */
+  readonly context: string;
 }
+
+const plainText = (text: string) =>
+  text
+    .replace(/[*_`#>]/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const lastParagraph = (text: string) =>
+  plainText(
+    text
+      .split(/\n\s*\n/)
+      .map((part) => part.trim())
+      .filter((part) => part !== "")
+      .at(-1) ?? "",
+  );
 
 const firstSentence = (text: string) => {
   const plain = text
@@ -274,6 +292,7 @@ export function buildTodos(
         text,
         task: item.task,
         at: at.get(item.id) ?? 0,
+        context: lastParagraph(splitReport(item.text).body),
       })),
     );
   }

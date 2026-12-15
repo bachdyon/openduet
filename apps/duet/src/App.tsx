@@ -393,6 +393,7 @@ export function App() {
           onDoTodo={doTodo}
           onOpenTask={openSession}
           onOpenChat={() => goTab("chat")}
+          connection={connection}
         />
       ) : null}
       {tab === "machine" ? (
@@ -1383,6 +1384,7 @@ function TodoView(props: {
   readonly onDoTodo: (text: string) => void;
   readonly onOpenTask: (threadId: string) => void;
   readonly onOpenChat: () => void;
+  readonly connection: DuetConnection | null;
 }) {
   const [range, setRange] = useState<"today" | "all">("today");
   const { channel } = props;
@@ -1485,34 +1487,17 @@ function TodoView(props: {
             </button>
           ))}
         </div>
+        {/* What the user has to handle shows as itself, answerable here, with no status line. */}
         {questions.map((request) => (
-          <button
-            key={request.requestId}
-            type="button"
-            className="work-row"
-            onClick={props.onOpenChat}
-          >
-            <StateMark state="need" />
-            <span className="work-main">
-              <span className="work-title">
-                <b>{request.questions[0]?.question ?? "Thư ký đang hỏi bạn"}</b>
-              </span>
-              <small className="work-sub">
-                <em className="state-need">Cần bạn trả lời</em> · Thư ký đang hỏi
-              </small>
-            </span>
-          </button>
+          <Question key={request.requestId} request={request} connection={props.connection} />
         ))}
         {chatTodos.length > 0 ? (
           <div className="work-row" onClick={props.onOpenChat}>
             <StateMark state="need" />
             <span className="work-main">
               <span className="work-title">
-                <b>Thư ký đề xuất</b>
+                <b className="work-ask">{chatTodos[0]!.context || "Thư ký đề xuất"}</b>
               </span>
-              <small className="work-sub">
-                <em className="state-need">Cần bạn</em> · {chatTodos[0]!.text}
-              </small>
               {todoCard(chatTodos)}
             </span>
           </div>
@@ -1537,9 +1522,15 @@ function TodoView(props: {
                   {since(row.at)}
                 </span>
               </span>
-              <small className="work-sub">
-                <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em> · {row.detail}
-              </small>
+              {row.state === "need" ? (
+                row.todos[0]?.context ? (
+                  <p className="work-context">{row.todos[0].context}</p>
+                ) : null
+              ) : (
+                <small className="work-sub">
+                  <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em> · {row.detail}
+                </small>
+              )}
               {row.todos.length > 0 ? todoCard(row.todos) : null}
             </span>
           </div>

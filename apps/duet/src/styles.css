@@ -1567,3 +1567,21 @@ code {
   font-size: 13px;
   font-weight: 500;
 }
+
+.work-ask {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 16px;
+}
+.work-context {
+  margin: 4px 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
