@@ -994,9 +994,9 @@ code {
   gap: 8px;
 }
 .swatch {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
 }

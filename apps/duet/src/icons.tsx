@@ -113,10 +113,11 @@ export function HashMark(props: { readonly tone: string; readonly size?: number 
     <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
       <circle cx="12" cy="17" r="9" fill={MARK_FILL[props.tone] ?? MARK_FILL.clay} />
       <path
-        d="M19 8.5v17M25.5 8.5v17M14 13.5h17M14 20.5h17"
+        d="M21.5 8 18.5 26M28 8l-3 18M13 13.5q2.25-1.8 4.5 0t4.5 0 4.5 0 4.5 0M12 20.5q2.25-1.8 4.5 0t4.5 0 4.5 0 4.5 0"
         stroke="#1F1E1C"
         strokeWidth="2"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
