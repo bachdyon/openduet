@@ -814,9 +814,10 @@ code {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(78px + env(safe-area-inset-bottom));
+  /* Down to the screen edge, so nothing scrolls into view between it and the tab bar. */
+  bottom: 0;
   z-index: 11;
-  padding: 28px 14px 4px;
+  padding: 28px 14px calc(82px + env(safe-area-inset-bottom));
   background: linear-gradient(transparent, var(--bg) 26px);
   max-width: none;
 }
@@ -1430,12 +1431,14 @@ code {
   white-space: pre-line;
 }
 
+.composer-wrap {
+  position: relative;
+}
+/* Floats over the conversation, so it adds no height to the opaque footer. */
 .composer-tools {
-  display: flex;
-  justify-content: flex-end;
-  /* The composer's right padding, so this sits right above Send. */
-  padding-right: 6px;
-  margin-bottom: 14px;
+  position: absolute;
+  right: 6px;
+  bottom: calc(100% + 12px);
   pointer-events: none;
 }
 .tool-round {

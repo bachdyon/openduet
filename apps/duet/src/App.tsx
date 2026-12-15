@@ -930,6 +930,8 @@ const takeDraft = (key: string) => {
 function Composer(props: {
   /** Where the refresh button keeps the draft across the reload. */
   readonly draftKey: string;
+  /** A line about where messages go, shown over the box. */
+  readonly note?: string;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
   readonly placeholder: string;
@@ -953,7 +955,7 @@ function Composer(props: {
       .finally(() => setSending((count) => count - 1));
   };
   return (
-    <>
+    <div className="composer-wrap">
       {/* Above the composer and apart from Send, where a thumb reaches it without misfiring. */}
       <div className="composer-tools">
         <button
@@ -968,6 +970,7 @@ function Composer(props: {
           <Icon name="refresh" size={19} />
         </button>
       </div>
+      {props.note !== undefined ? <p className="note">{props.note}</p> : null}
       {error ? <p className="note error">{error}</p> : null}
       {sending > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
       <form
@@ -998,7 +1001,7 @@ function Composer(props: {
           <Icon name="send" size={20} />
         </button>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -1640,10 +1643,8 @@ function SessionSheet(props: {
       ) : null}
       <ApprovalCard task={task} onDecide={props.onDecide} />
       <div className="sheet-foot">
-        <p className="note">
-          Tin nhắn ở đây đi thẳng tới {providerName(task.provider)}, không qua thư ký.
-        </p>
         <Composer
+          note={`Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`}
           draftKey={`task:${task.threadId}`}
           draft={draft}
           setDraft={setDraft}
