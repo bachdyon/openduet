@@ -106,14 +106,14 @@ const MARK_FILL: Record<string, string> = {
   clay: "#D9774B",
 };
 
-// Same language as the logo: a filled disc under a thin ink line, here a # instead of a ring.
+// Same language as the logo: a filled disc under thin ink lines, here two waves instead of a ring.
 export function HashMark(props: { readonly tone: string; readonly size?: number }) {
   const size = props.size ?? 22;
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
       <circle cx="14" cy="17" r="12" fill={MARK_FILL[props.tone] ?? MARK_FILL.clay} />
       <path
-        d="M23 10.5 21 23.5M28.5 10.5l-2 13M17.5 14.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0M16.5 19.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0"
+        d="M17.5 14.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0M16.5 19.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0"
         stroke="#1F1E1C"
         strokeWidth="2"
         strokeLinecap="round"
