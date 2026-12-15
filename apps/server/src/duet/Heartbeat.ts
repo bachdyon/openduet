@@ -34,6 +34,13 @@ import { isConductorThread } from "./Conductor.ts";
 import { DuetPush, type PushMessage } from "./Push.ts";
 
 const STUCK_AFTER = Duration.minutes(10);
+// A secretary run this long without any event is hung; stopping it lets the next message start.
+const CONDUCTOR_HUNG_AFTER = Duration.minutes(15);
+// T3 holds a thread's queue after a provider failure until someone presses resume. The phone has
+// no such button, so the heartbeat resumes it, with a cap so a provider that keeps failing does
+// not loop.
+const RESUME_DELAY = Duration.seconds(5);
+const MAX_RESUMES = 5;
 const BATCH_WINDOW = Duration.seconds(3);
 const MAX_LISTED = 40;
 const QUIET_FROM_HOUR = 22;
@@ -208,6 +215,53 @@ const make = Effect.gen(function* () {
     yield* flush.pipe(Effect.delay(BATCH_WINDOW), Effect.forkIn(scope));
   });
 
+  const conductors = new Map<ThreadId, { lastActivityAt: number; resumes: number }>();
+  const conductorState = (threadId: ThreadId, now: number) => {
+    const known = conductors.get(threadId);
+    if (known !== undefined) return known;
+    const created = { lastActivityAt: now, resumes: 0 };
+    conductors.set(threadId, created);
+    return created;
+  };
+
+  const resumeHeldQueue = Effect.fn("DuetHeartbeat.resumeHeldQueue")(function* (
+    conductor: ThreadId,
+    scope: Scope.Scope,
+  ) {
+    const { runs } = yield* threads.getThreadRecords(conductor, ["runs"]);
+    if (!runs.some((run) => run.status === "queued" && run.queueHeld === true)) return;
+    const state = conductorState(conductor, yield* nowMillis);
+    if (state.resumes >= MAX_RESUMES) return;
+    state.resumes += 1;
+    if (state.resumes === MAX_RESUMES) {
+      yield* notify(
+        {
+          title: "openduet",
+          body: "Thư ký lỗi nhiều lần liên tiếp. Tin của bạn vẫn còn, gửi lại một tin để thử tiếp.",
+          tag: `held:${conductor}`,
+          urgency: "high",
+        },
+        true,
+        scope,
+      );
+    }
+    const now = yield* nowMillis;
+    yield* engine
+      .dispatch({
+        type: "queue.resume",
+        commandId: CommandId.make(`openduet:resume:${conductor}:${now}`),
+        threadId: conductor,
+      })
+      .pipe(
+        Effect.delay(RESUME_DELAY),
+        Effect.tap(() => Effect.logInfo("openduet resumed a held queue", { conductor })),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("resuming openduet queue failed", { conductor, cause }),
+        ),
+        Effect.forkIn(scope),
+      );
+  });
+
   const titleOf = (threadId: ThreadId) =>
     threads.getThreadShell(threadId).pipe(
       Effect.map((shell) => shell?.title ?? "phiên phụ"),
@@ -322,7 +376,13 @@ const make = Effect.gen(function* () {
       return;
     }
     if (isConductorThread(event.threadId)) {
-      if (event.type === "run.updated") yield* onMainRunEnded(event.threadId, event.payload, scope);
+      const state = conductorState(event.threadId, now);
+      state.lastActivityAt = now;
+      if (event.type === "run.updated") {
+        if (event.payload.status === "completed") state.resumes = 0;
+        yield* onMainRunEnded(event.threadId, event.payload, scope);
+        yield* resumeHeldQueue(event.threadId, scope);
+      }
       if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
         yield* onMainRequest(event.threadId, event.payload, scope);
       }
@@ -343,6 +403,24 @@ const make = Effect.gen(function* () {
       const waiting = yield* Ref.getAndSet(held, []);
       const combined = combine(waiting);
       if (combined !== null) yield* push.send(combined);
+    }
+    for (const [conductor, state] of conductors) {
+      if (now - state.lastActivityAt < Duration.toMillis(CONDUCTOR_HUNG_AFTER)) continue;
+      const { runs } = yield* threads.getThreadRecords(conductor, ["runs"]);
+      const hung = runs.find((run) => run.status === "running" || run.status === "starting");
+      if (hung === undefined) continue;
+      state.lastActivityAt = now;
+      yield* Effect.logWarning("openduet interrupting a hung secretary run", {
+        conductor,
+        runId: hung.id,
+      });
+      yield* engine.dispatch({
+        type: "run.interrupt",
+        commandId: CommandId.make(`openduet:hung:${hung.id}`),
+        threadId: conductor,
+        runId: hung.id,
+        reason: "openduet: no progress",
+      });
     }
     for (const [threadId, task] of tracked) {
       if (task.stuckNotified || now - task.lastActivityAt < Duration.toMillis(STUCK_AFTER))

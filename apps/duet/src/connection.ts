@@ -67,6 +67,31 @@ export async function isSignedIn(): Promise<boolean> {
   return state.authenticated === true;
 }
 
+const SEND_TIMEOUT_MS = 10_000;
+const SEND_ATTEMPTS = 4;
+// A phone that slept this long may hold a socket that died without a close event.
+const RESUME_RECONNECT_AFTER_MS = 5_000;
+
+const sleep = (ms: number) =>
+  // oxlint-disable-next-line effecttsgo/global-timers -- a browser wait between send attempts, outside an Effect runtime
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const withTimeout = <A>(promise: Promise<A>, ms: number) =>
+  new Promise<A>((resolve, reject) => {
+    // oxlint-disable-next-line effecttsgo/global-timers -- bounds one RPC from a React handler, outside an Effect runtime
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        reject(cause instanceof Error ? cause : new Error("send failed"));
+      },
+    );
+  });
+
 export function connect(
   threadId: ThreadId,
   handlers: {
@@ -76,9 +101,25 @@ export function connect(
 ): DuetConnection {
   const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}`;
   let dispatchNow: ((command: DispatchCommand) => Promise<void>) | undefined;
+  let online = false;
+  let waiters: Array<() => void> = [];
+  const setStatus = (status: ConnectionStatus) => {
+    online = status === "online";
+    if (!online) dispatchNow = undefined;
+    handlers.onStatus(status);
+    if (online) {
+      const ready = waiters;
+      waiters = [];
+      for (const wake of ready) wake();
+    }
+  };
+  const whenOnline = (ms: number) =>
+    online && dispatchNow !== undefined
+      ? Promise.resolve()
+      : withTimeout(new Promise<void>((resolve) => waiters.push(resolve)), ms);
 
   const session = Effect.gen(function* () {
-    handlers.onStatus("connecting");
+    setStatus("connecting");
     const protocol = yield* Layer.build(
       RpcClient.layerProtocolSocket().pipe(
         Layer.provide(Socket.layerWebSocket(wsUrl)),
@@ -88,7 +129,7 @@ export function connect(
     );
     const rpc = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
     const services = yield* Effect.context<never>();
-    dispatchNow = (command) =>
+    const dispatchHere = (command: DispatchCommand) =>
       Effect.runPromiseWith(services)(rpc["orchestration.dispatchCommand"](command)).then(
         () => undefined,
       );
@@ -97,7 +138,10 @@ export function connect(
       Stream.runForEach((item) =>
         Effect.sync(() => {
           state = applyThreadStreamItem(state, item);
-          if (item.kind === "snapshot" || item.kind === "synchronized") handlers.onStatus("online");
+          if (item.kind === "snapshot" || item.kind === "synchronized") {
+            dispatchNow = dispatchHere;
+            setStatus("online");
+          }
           handlers.onState(state.projection);
         }),
       ),
@@ -106,7 +150,7 @@ export function connect(
     return yield* Effect.fail("stream ended");
   }).pipe(
     Effect.scoped,
-    Effect.tapError(() => Effect.sync(() => handlers.onStatus("offline"))),
+    Effect.tapError(() => Effect.sync(() => setStatus("offline"))),
     // oxlint-disable-next-line t3code/no-unbounded-retry -- a phone app reconnects for as long as it is open; backoff caps at 15 s
     Effect.retry(
       Schedule.exponential("1 second").pipe(
@@ -117,12 +161,59 @@ export function connect(
     ),
   );
 
-  const fiberScope = Scope.makeUnsafe();
-  Effect.runFork(Effect.forkIn(session, fiberScope));
+  // Replacing the session also resets the backoff, so a phone coming back reconnects at once.
+  let fiberScope = Scope.makeUnsafe();
+  let closed = false;
+  const start = () => {
+    fiberScope = Scope.makeUnsafe();
+    Effect.runFork(Effect.forkIn(session, fiberScope));
+  };
+  const reconnect = () => {
+    if (closed) return;
+    const old = fiberScope;
+    setStatus("connecting");
+    Effect.runFork(Scope.close(old, Exit.void));
+    start();
+  };
+  start();
 
-  const dispatch = (command: DispatchCommand) =>
-    dispatchNow === undefined ? Promise.reject(new Error("Chưa kết nối")) : dispatchNow(command);
+  let hiddenAt: number | null = null;
+  const onVisibility = () => {
+    // oxlint-disable-next-line effecttsgo/global-date -- browser lifecycle timing, outside an Effect runtime
+    const now = Date.now();
+    if (document.visibilityState === "hidden") {
+      hiddenAt = now;
+      return;
+    }
+    if (!online || (hiddenAt !== null && now - hiddenAt > RESUME_RECONNECT_AFTER_MS)) reconnect();
+    hiddenAt = null;
+  };
+  const onOnline = () => reconnect();
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("online", onOnline);
 
+  // The same command id on every attempt: the server applies a command once, so a retry after a
+  // lost reply cannot send the message twice.
+  const dispatch = async (command: DispatchCommand) => {
+    let lastError: unknown = new Error("Chưa kết nối");
+    for (let attempt = 0; attempt < SEND_ATTEMPTS; attempt += 1) {
+      try {
+        await whenOnline(15_000);
+        const send = dispatchNow;
+        if (send === undefined) continue;
+        await withTimeout(send(command), SEND_TIMEOUT_MS);
+        return;
+      } catch (cause) {
+        lastError = cause;
+        if (closed) break;
+        reconnect();
+        await sleep(1_000);
+      }
+    }
+    throw lastError instanceof Error && lastError.message !== "timeout"
+      ? lastError
+      : new Error("Chưa gửi được, mạng đang chập chờn. Thử lại nhé.");
+  };
   return {
     send: (text, busy, target) => {
       const id = newId();
@@ -155,6 +246,9 @@ export function connect(
         decision: approve ? "accept" : "decline",
       }),
     close: () => {
+      closed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
       Effect.runFork(Scope.close(fiberScope, Exit.void));
     },
   };

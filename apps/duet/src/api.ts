@@ -21,7 +21,8 @@ export interface DuetTask {
 
 export async function fetchTasks(): Promise<ReadonlyArray<DuetTask>> {
   const response = await fetch("/api/duet/tasks", { credentials: "same-origin" });
-  if (!response.ok) return [];
+  // Fails rather than answering empty, so a server restart does not wipe what the app shows.
+  if (!response.ok) throw new Error("Không tải được danh sách việc");
   const body = (await response.json()) as { tasks?: ReadonlyArray<DuetTask> };
   return body.tasks ?? [];
 }
@@ -86,7 +87,7 @@ export interface ChannelState {
 
 export async function fetchChannels(): Promise<ChannelState> {
   const response = await fetch("/api/duet/channels", { credentials: "same-origin" });
-  if (!response.ok) return { channels: [], hiddenProjects: [], doneTodos: [], projects: [] };
+  if (!response.ok) throw new Error("Không tải được kênh");
   return (await response.json()) as ChannelState;
 }
 

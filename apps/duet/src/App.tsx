@@ -95,7 +95,6 @@ export function App() {
   );
   const setChannelKey = (id: string) => {
     localStorage.setItem(CHANNEL_KEY, id);
-    if (id !== channelKey) setView(null);
     setChannelKeyState(id);
   };
   const [drawer, setDrawer] = useState(false);
@@ -110,6 +109,8 @@ export function App() {
     doneTodos: [],
     projects: [],
   });
+  // Until both lists arrive, a remembered channel missing from them may just not be loaded yet.
+  const [loaded, setLoaded] = useState({ tasks: false, channels: false });
   const [channelSheet, setChannelSheet] = useState<"new" | "edit" | null>(null);
 
   useEffect(() => {
@@ -128,29 +129,34 @@ export function App() {
   }, []);
 
   const signedIn = auth === "in";
-  const refreshTasks = () => fetchTasks().then(setTasks);
-  const refreshChannels = () => fetchChannels().then(setStored);
-
-  useEffect(() => {
-    if (!signedIn) return;
-    let stopped = false;
-    void fetchChannels().then((next) => {
-      if (!stopped) setStored(next);
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [signedIn]);
+  const refreshTasks = () => fetchTasks().then(setTasks, () => undefined);
+  const refreshChannels = () => fetchChannels().then(setStored, () => undefined);
 
   // Polls the sub-session list while the app is on screen, and at once when it comes back.
   useEffect(() => {
     if (!signedIn) return;
     let stopped = false;
+    let channelsLoaded = false;
     const load = () => {
       if (document.visibilityState !== "visible") return;
-      void fetchTasks().then((next) => {
-        if (!stopped) setTasks(next);
-      });
+      fetchTasks().then(
+        (next) => {
+          if (stopped) return;
+          setTasks(next);
+          setLoaded((current) => ({ ...current, tasks: true }));
+        },
+        () => undefined,
+      );
+      if (channelsLoaded) return;
+      fetchChannels().then(
+        (next) => {
+          if (stopped) return;
+          channelsLoaded = true;
+          setStored(next);
+          setLoaded((current) => ({ ...current, channels: true }));
+        },
+        () => undefined,
+      );
     };
     load();
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
@@ -163,7 +169,16 @@ export function App() {
     };
   }, [signedIn]);
 
-  const projection = view?.projection ?? null;
+  const found = buildChannels(tasks, 0, stored).find((candidate) => candidate.id === channelKey);
+  const channelPending = found === undefined && !(loaded.tasks && loaded.channels);
+  const channelId = found?.id ?? MAIN_CHANNEL_ID;
+  const threadId = channelPending
+    ? undefined
+    : channelId === MAIN_CHANNEL_ID
+      ? MAIN_THREAD_ID
+      : sessions[channelId];
+  // A view from another channel's session never shows under this channel's name.
+  const projection = view !== null && view.threadId === threadId ? view.projection : null;
   const messages = useMemo<ReadonlyArray<MainMessage>>(
     () =>
       (projection?.messages ?? [])
@@ -181,15 +196,14 @@ export function App() {
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
   const questions = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
   const channels = buildChannels(tasks, questions.length, stored);
-  const channel = channels.find((candidate) => candidate.id === channelKey) ?? channels[0]!;
+  const channel = channels.find((candidate) => candidate.id === channelId) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
   const { todos, reported, summaries } = buildTodos(messages, tasks);
 
   // Each channel talks to its own secretary session; the server opens it the first time.
   const channelTitle = channel.title;
-  const threadId = channel.id === MAIN_CHANNEL_ID ? MAIN_THREAD_ID : sessions[channel.id];
   useEffect(() => {
-    if (!signedIn || threadId !== undefined) return;
+    if (!signedIn || channelPending || threadId !== undefined) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const open = () => {
@@ -208,7 +222,7 @@ export function App() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [signedIn, threadId, channel.id, channelTitle]);
+  }, [signedIn, channelPending, threadId, channel.id, channelTitle]);
 
   useEffect(() => {
     if (threadId === undefined) return;
@@ -376,7 +390,7 @@ export function App() {
               draft={todoDraft}
               setDraft={setTodoDraft}
               placeholder="Thêm việc…"
-              disabled={status !== "online"}
+              disabled={connection === null}
               onSend={(text) =>
                 connection === null
                   ? Promise.reject(new Error("Chưa kết nối"))
@@ -394,7 +408,7 @@ export function App() {
               placeholder={
                 channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : `Nhắn về ${channel.title}`
               }
-              disabled={status !== "online"}
+              disabled={connection === null}
               onSend={(text) =>
                 connection === null
                   ? Promise.reject(new Error("Chưa kết nối"))
@@ -886,19 +900,25 @@ function Composer(props: {
   readonly onSend: (text: string) => Promise<void>;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(0);
   const send = () => {
     const text = props.draft.trim();
     if (text === "" || props.disabled) return;
     props.setDraft("");
     setError(null);
-    props.onSend(text).catch((cause: unknown) => {
-      props.setDraft(text);
-      setError(cause instanceof Error ? cause.message : "Không gửi được tin");
-    });
+    setSending((count) => count + 1);
+    props
+      .onSend(text)
+      .catch((cause: unknown) => {
+        props.setDraft(text);
+        setError(cause instanceof Error ? cause.message : "Không gửi được tin");
+      })
+      .finally(() => setSending((count) => count - 1));
   };
   return (
     <>
       {error ? <p className="note error">{error}</p> : null}
+      {sending > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
       <form
         className="composer"
         onSubmit={(event) => {
