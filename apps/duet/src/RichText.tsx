@@ -1,10 +1,10 @@
 // A small reader for the markdown agents write: paragraphs, headings, lists, tables, quotes, code
-// blocks, `code` and **bold**.
+// blocks, `code`, **bold** and *italic*.
 // Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
 const INLINE =
-  /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
+  /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
 const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
 
 const link = (key: number, href: string, label: string) => (
@@ -29,6 +29,8 @@ function inline(text: string): ReactNode[] {
       nodes.push(<code key={at}>{part.slice(1, -1)}</code>);
     } else if (part.startsWith("**") && part.endsWith("**")) {
       nodes.push(<b key={at}>{inline(part.slice(2, -2))}</b>);
+    } else if (part.length > 2 && part.startsWith("*") && part.endsWith("*")) {
+      nodes.push(<em key={at}>{inline(part.slice(1, -1))}</em>);
     } else {
       nodes.push(part);
     }
