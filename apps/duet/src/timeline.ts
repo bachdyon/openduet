@@ -98,6 +98,8 @@ export function buildTimeline(
       }
       continue;
     }
+    // A reply shows, with the sessions it launched, once it has text.
+    if (message.text.trim() === "") continue;
     const launched = pendingLaunches.splice(0);
     all.push({
       kind: "assistant",
