@@ -89,7 +89,14 @@ export function App() {
   const [sessions, setSessions] = useState<Record<string, string>>({});
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
-  const [tab, setTab] = useState<Tab>("chat");
+  // Kept for the tab's life, so the refresh button reloads into the same screen.
+  const [tab, setTabState] = useState<Tab>(
+    () => (sessionStorage.getItem("openduet.tab") as Tab | null) ?? "chat",
+  );
+  const setTab = (next: Tab) => {
+    sessionStorage.setItem("openduet.tab", next);
+    setTabState(next);
+  };
   const [channelKey, setChannelKeyState] = useState(
     () => localStorage.getItem(CHANNEL_KEY) ?? MAIN_CHANNEL_ID,
   );
@@ -99,10 +106,17 @@ export function App() {
   };
   const [drawer, setDrawer] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
-  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [openTask, setOpenTaskState] = useState<string | null>(() =>
+    sessionStorage.getItem("openduet.openTask"),
+  );
+  const setOpenTask = (threadId: string | null) => {
+    if (threadId === null) sessionStorage.removeItem("openduet.openTask");
+    else sessionStorage.setItem("openduet.openTask", threadId);
+    setOpenTaskState(threadId);
+  };
   const [seen, setSeen] = useState(loadSeen);
-  const [draft, setDraft] = useState("");
-  const [todoDraft, setTodoDraft] = useState("");
+  const [draft, setDraft] = useState(() => takeDraft("chat"));
+  const [todoDraft, setTodoDraft] = useState(() => takeDraft("todo"));
   const [stored, setStored] = useState<ChannelState>({
     channels: [],
     hiddenProjects: [],
@@ -397,6 +411,7 @@ export function App() {
         <div className="bottom-inner">
           {tab === "todo" && !sheetOpen ? (
             <Composer
+              draftKey="todo"
               draft={todoDraft}
               setDraft={setTodoDraft}
               placeholder="Thêm việc…"
@@ -413,6 +428,7 @@ export function App() {
           ) : null}
           {tab === "chat" && !sheetOpen ? (
             <Composer
+              draftKey="chat"
               draft={draft}
               setDraft={setDraft}
               placeholder={
@@ -907,7 +923,18 @@ function Question(props: {
   );
 }
 
+const DRAFT_KEY = "openduet.draft:";
+
+/** A draft the refresh button saved before reloading; read once. */
+const takeDraft = (key: string) => {
+  const saved = sessionStorage.getItem(DRAFT_KEY + key) ?? "";
+  sessionStorage.removeItem(DRAFT_KEY + key);
+  return saved;
+};
+
 function Composer(props: {
+  /** Where the refresh button keeps the draft across the reload. */
+  readonly draftKey: string;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
   readonly placeholder: string;
@@ -932,6 +959,20 @@ function Composer(props: {
   };
   return (
     <>
+      {/* Above the composer and apart from Send, where a thumb reaches it without misfiring. */}
+      <div className="composer-tools">
+        <button
+          type="button"
+          className="tool-round"
+          aria-label="Làm mới"
+          onClick={() => {
+            if (props.draft !== "") sessionStorage.setItem(DRAFT_KEY + props.draftKey, props.draft);
+            location.reload();
+          }}
+        >
+          <Icon name="refresh" size={19} />
+        </button>
+      </div>
       {error ? <p className="note error">{error}</p> : null}
       {sending > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
       <form
@@ -1479,7 +1520,7 @@ function SessionSheet(props: {
 }) {
   const { task } = props;
   const [messages, setMessages] = useState<ReadonlyArray<DuetTaskMessage> | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => takeDraft(`task:${task.threadId}`));
   const live = task.status === "running" || task.status === "waiting";
 
   // Reads the sub-session's conversation, again every few seconds while it is working.
@@ -1566,6 +1607,7 @@ function SessionSheet(props: {
           Tin nhắn ở đây đi thẳng tới {providerName(task.provider)}, không qua thư ký.
         </p>
         <Composer
+          draftKey={`task:${task.threadId}`}
           draft={draft}
           setDraft={setDraft}
           placeholder={`Nhắn tin cho ${providerName(task.provider)}`}

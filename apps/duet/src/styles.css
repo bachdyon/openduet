@@ -1429,3 +1429,25 @@ code {
 .rt-p {
   white-space: pre-line;
 }
+
+.composer-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+  pointer-events: none;
+}
+.tool-round {
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--sh);
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+}
+.godown {
+  right: auto;
+  left: max(18px, calc(50% - 202px));
+}
