@@ -169,6 +169,13 @@ export function buildTimeline(
   return all;
 }
 
+/** Whether this channel's secretary, in its current session or one it replaced, launched the task. */
+export function launchedBy(channelId: string, task: DuetTask): boolean {
+  // Mirrors channelThreadId in the server's Conductor.ts; replacements add "--<suffix>".
+  const base = `openduet-ch-${channelId.replace(/[^\w-]/g, "-")}`;
+  return task.parent === base || task.parent.startsWith(`${base}--`);
+}
+
 export function buildChannels(
   tasks: ReadonlyArray<DuetTask>,
   mainQuestions: number,
@@ -184,9 +191,12 @@ export function buildChannels(
   }
   const recent = (list: ReadonlyArray<DuetTask>) =>
     list.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const projectSubtitle = (list: ReadonlyArray<DuetTask>) => {
+  const projectSubtitle = (channelId: string, list: ReadonlyArray<DuetTask>) => {
     if (list.length === 0) return "Chưa có việc nào";
-    const running = list.filter((task) => task.status === "running").length;
+    // Counted as the chat shows them: another channel's work in this project is not running here.
+    const running = list.filter(
+      (task) => task.status === "running" && launchedBy(channelId, task),
+    ).length;
     if (running > 0) return `${running} việc đang làm`;
     return `${list[0]!.title} · ${TASK_STATUS[list[0]!.status].toLowerCase()}`;
   };
@@ -209,7 +219,7 @@ export function buildChannels(
       icon: saved?.icon ?? "",
       purpose: saved?.purpose ?? "",
       aliases: saved?.aliases ?? [],
-      subtitle: projectSubtitle(sorted),
+      subtitle: projectSubtitle(id, sorted),
       attention: approvals(sorted),
       at: Date.parse(sorted[0]!.createdAt),
     });
@@ -226,7 +236,7 @@ export function buildChannels(
           ? channel.purpose
           : channel.projectId === null
             ? "Chủ đề"
-            : projectSubtitle([]),
+            : projectSubtitle(channel.id, []),
       attention: 0,
       at: Date.parse(channel.createdAt),
     });
