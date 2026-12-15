@@ -1249,6 +1249,12 @@ const takeDraft = (key: string) => {
   return saved;
 };
 
+/** The badge on an attachment: its extension, as the Claude app shows it. */
+const fileKind = (name: string) => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && name.length - dot <= 6 ? name.slice(dot + 1).toUpperCase() : "TỆP";
+};
+
 /** The text box grows with its text; one line of it with its padding is this tall. */
 const ONE_LINE_PX = 48;
 
@@ -1464,35 +1470,33 @@ function Composer(props: {
           </label>
         </div>
       ) : null}
-      {files.length > 0 ? (
-        <div className="attach-tray">
-          {files.map((file) => (
-            <div
-              key={file.key}
-              className={`attach-chip${file.failed ? " failed" : ""}${file.attachment === null && !file.failed ? " busy" : ""}`}
-            >
-              {file.preview ? (
-                <img src={file.preview} alt="" />
-              ) : (
-                <span className="attach-name">
-                  <Icon name="file" size={16} />
-                  {file.name}
-                </span>
-              )}
-              <button type="button" aria-label={`Bỏ ${file.name}`} onClick={() => drop(file.key)}>
-                <Icon name="close" size={14} />
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : null}
       <form
-        className={`composer${tall ? " tall" : ""}`}
+        className={`composer${tall || files.length > 0 ? " tall" : ""}`}
         onSubmit={(event) => {
           event.preventDefault();
           send();
         }}
       >
+        {files.length > 0 ? (
+          <div className="attach-tray">
+            {files.map((file) => (
+              <div
+                key={file.key}
+                className={`attach-chip${file.failed ? " failed" : ""}${file.attachment === null && !file.failed ? " busy" : ""}`}
+              >
+                {file.preview ? (
+                  <img src={file.preview} alt="" />
+                ) : (
+                  <span className="attach-name">{file.name}</span>
+                )}
+                <span className="attach-kind">{fileKind(file.name)}</span>
+                <button type="button" aria-label={`Bỏ ${file.name}`} onClick={() => drop(file.key)}>
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {props.onUpload !== undefined ? (
           <button
             type="button"
