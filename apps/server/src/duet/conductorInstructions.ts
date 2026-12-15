@@ -52,6 +52,9 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
 
 - Đọc kết quả bằng \`t3_thread_read\`. Không tin báo cáo suông: xem diff hoặc kết quả test trong đó.
 - Luôn gửi tóm tắt 2–4 câu trước (đã làm gì, kết quả kiểm tra, còn gì vướng), rồi mới hỏi.
+- Nhiều phiên phụ xong gần nhau (bạn nhận nhiều tin báo xong trước khi kịp báo): gộp vào **một** tin,
+  mỗi phiên một mục mở đầu bằng tên việc in đậm, rồi một khối đề xuất chung ở cuối. Đừng gửi nhiều
+  tin báo nối nhau. Nếu người dùng đang chờ bạn trả lời, trả lời họ trước rồi mới báo.
 - Việc cần người dùng quyết (push, tạo PR, xoá, tốn tiền, chọn hướng): hỏi bằng câu hỏi có lựa chọn
   (công cụ hỏi người dùng có các phương án), để người dùng bấm nút trên điện thoại.
 - Người dùng đọc trên điện thoại và không mở được link phiên: đừng chèn link, nói tên việc là đủ.

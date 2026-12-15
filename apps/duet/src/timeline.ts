@@ -19,6 +19,14 @@ export type TimelineItem =
       readonly text: string;
       /** The sub-session this reply reports on. */
       readonly task: DuetTask | null;
+      /**
+       * Every sub-session this reply reports on (several when they finished together), each with
+       * what the user had asked when it was launched.
+       */
+      readonly reports: ReadonlyArray<{
+        readonly task: DuetTask;
+        readonly askedFor: string | null;
+      }>;
       /** Sub-sessions this reply launched. */
       readonly launched: ReadonlyArray<DuetTask>;
     };
@@ -78,6 +86,10 @@ export function buildTimeline(
   const pendingLaunches: Array<DuetTask> = [];
   // The user wrote and has had no reply yet.
   let userWaiting = false;
+  let lastUserText: string | null = null;
+  const askedFor = new Map<string, string>();
+  // Sessions whose completion notes came in since the last reply.
+  let finished: Array<DuetTask> = [];
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
     while (launchCursor < launchedAt.length && launchedAt[launchCursor]!.at <= message.at) {
@@ -88,6 +100,7 @@ export function buildTimeline(
       if (message.authored) {
         about = null;
         userWaiting = true;
+        lastUserText = stripChannelPrefix(message.text);
         replyingToChannel = CHANNEL_PREFIX.exec(message.text)?.[1] ?? null;
         all.push({
           kind: "user",
@@ -98,6 +111,7 @@ export function buildTimeline(
       } else {
         const threadId = NOTE_THREAD.exec(message.text)?.[1];
         about = threadId === undefined ? null : (byId.get(threadId) ?? null);
+        if (about !== null && !finished.includes(about)) finished.push(about);
       }
       continue;
     }
@@ -108,11 +122,19 @@ export function buildTimeline(
     // launches the user's work answers the user, and the report is the next one.
     const answersUser = userWaiting && launched.length > 0;
     userWaiting = false;
+    for (const task of launched) {
+      if (lastUserText !== null) askedFor.set(task.threadId, lastUserText);
+    }
+    const reports = (
+      answersUser || about === null ? [] : finished.length > 0 ? finished : [about]
+    ).map((task) => ({ task, askedFor: askedFor.get(task.threadId) ?? null }));
+    if (!answersUser) finished = [];
     all.push({
       kind: "assistant",
       id: message.id,
       text: message.text,
       task: answersUser ? null : about,
+      reports,
       launched,
       channelTitle: replyingToChannel,
     });

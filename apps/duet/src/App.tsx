@@ -870,6 +870,14 @@ function ChatView(props: {
   }, [contentKey]);
 
   // A reply opens with its sub-session's line unless the reply before it was about the same one.
+  // Where each session's report sits, so its launch card can lead down to it.
+  const reportAt = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "assistant") continue;
+    for (const report of item.reports) {
+      if (!reportAt.has(report.task.threadId)) reportAt.set(report.task.threadId, item.id);
+    }
+  }
   const headers = new Set<string>();
   let lastTask: string | null = null;
   for (const item of items) {
@@ -945,12 +953,17 @@ function ChatView(props: {
               </div>
             );
           }
-          const header = headers.has(item.id) ? item.task : null;
+          const header = headers.has(item.id) ? item.reports : [];
           return (
-            <div key={item.id}>
-              {header !== null ? (
-                <ThreadLine task={header} onOpen={() => props.onOpenTask(header.threadId)} />
-              ) : null}
+            <div key={item.id} id={`msg-${item.id}`}>
+              {header.map((report) => (
+                <ThreadLine
+                  key={report.task.threadId}
+                  task={report.task}
+                  askedFor={report.askedFor}
+                  onOpen={() => props.onOpenTask(report.task.threadId)}
+                />
+              ))}
               <div className="ai">
                 <RichText text={splitReport(item.text).body} />
                 {item.launched.map((launched) => (
@@ -958,6 +971,7 @@ function ChatView(props: {
                     key={launched.threadId}
                     task={launched}
                     reported={props.reported.has(launched.threadId)}
+                    reportId={reportAt.get(launched.threadId)}
                     onOpen={() => props.onOpenTask(launched.threadId)}
                   />
                 ))}
@@ -1064,13 +1078,23 @@ function Spark() {
   );
 }
 
-function ThreadLine(props: { readonly task: DuetTask; readonly onOpen: () => void }) {
+function ThreadLine(props: {
+  readonly task: DuetTask;
+  /** What the user had asked, so a late result still says what it answers. */
+  readonly askedFor?: string | null;
+  readonly onOpen: () => void;
+}) {
   return (
     <button type="button" className="thread" onClick={props.onOpen}>
       <Icon name="chat" size={15} />
-      <span className="ellipsis">{props.task.title}</span>
-      <span className="dot" />
-      <span className={`tag tone-text-${taskTone(props.task)}`}>{taskLabel(props.task)}</span>
+      <span className="thread-text">
+        <span className="thread-head">
+          <span className="ellipsis">{props.task.title}</span>
+          <span className="dot" />
+          <span className={`tag tone-text-${taskTone(props.task)}`}>{taskLabel(props.task)}</span>
+        </span>
+        {props.askedFor ? <span className="thread-asked">Cho câu: {props.askedFor}</span> : null}
+      </span>
     </button>
   );
 }
@@ -1267,11 +1291,12 @@ function Composer(props: {
 
 // A finished sub-session shows the start of its answer right in the chat, so a simple result is
 // read here; the full text is one tap away.
-// The card and its result preview bridge the gap until the secretary reports; the report, headed
-// by the session's line, then says it all, so the card goes.
+// The card and its result preview bridge the gap until the secretary reports; the report then says
+// it all, so the card shrinks to a link down to it.
 function LaunchedCard(props: {
   readonly task: DuetTask;
   readonly reported: boolean;
+  readonly reportId: string | undefined;
   readonly onOpen: () => void;
 }) {
   const { task } = props;
@@ -1292,7 +1317,30 @@ function LaunchedCard(props: {
     };
   }, [done, key, task.threadId]);
   const preview = result !== null && result.key === key ? result.text : null;
-  if (props.reported && task.status !== "running") return null;
+  if (props.reported && task.status !== "running") {
+    const reportId = props.reportId;
+    if (reportId === undefined) return null;
+    return (
+      <div className="slink-card">
+        <button
+          type="button"
+          className="slink"
+          onClick={() =>
+            document
+              .getElementById(`msg-${reportId}`)
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+        >
+          <ProviderMark provider={task.provider} variant="inline" />
+          <span className="ellipsis">{task.title}</span>
+          <span className={`slink-state tone-text-${taskTone(task)}`}>
+            {taskLabel(task)} · Xem kết quả
+          </span>
+          <Icon name="down" size={15} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="slink-card">
       <button type="button" className="slink" onClick={props.onOpen}>
