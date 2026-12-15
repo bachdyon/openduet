@@ -132,7 +132,8 @@ export function App() {
     setOpenTaskState(threadId);
   };
   const [seen, setSeen] = useState(loadSeen);
-  const [draft, setDraft] = useState(() => takeDraft("chat"));
+  // One draft per channel: a draft typed for one secretary must not be sent to another.
+  const [drafts, setDrafts] = useState(takeChatDrafts);
   const [todoDraft, setTodoDraft] = useState(() => takeDraft("todo"));
   const [stored, setStored] = useState<ChannelState>({
     channels: [],
@@ -505,7 +506,7 @@ export function App() {
             setSessionsOpen(false);
             setChannelKey(MAIN_CHANNEL_ID);
             setTab("chat");
-            setDraft("Mở một phiên mới để ");
+            setDrafts((current) => ({ ...current, [MAIN_CHANNEL_ID]: "Mở một phiên mới để " }));
           }}
         />
       ) : null}
@@ -562,9 +563,10 @@ export function App() {
           ) : null}
           {tab === "chat" && !sheetOpen ? (
             <Composer
-              draftKey="chat"
-              draft={draft}
-              setDraft={setDraft}
+              key={channel.id}
+              draftKey={`chat:${channel.id}`}
+              draft={drafts[channel.id] ?? ""}
+              setDraft={(text) => setDrafts((current) => ({ ...current, [channel.id]: text }))}
               placeholder={channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : "Nhắn tin"}
               disabled={connection === null}
               onSend={sendChat}
@@ -1403,6 +1405,18 @@ const takeDraft = (key: string) => {
   return saved;
 };
 
+/** Every channel's chat draft the refresh button saved before reloading; read once. */
+const takeChatDrafts = (): Record<string, string> => {
+  const prefix = `${DRAFT_KEY}chat:`;
+  const drafts: Record<string, string> = {};
+  for (const key of Object.keys(sessionStorage)) {
+    if (!key.startsWith(prefix)) continue;
+    drafts[key.slice(prefix.length)] = sessionStorage.getItem(key) ?? "";
+    sessionStorage.removeItem(key);
+  }
+  return drafts;
+};
+
 /** The badge on an attachment: its extension, as the Claude app shows it. */
 const fileKind = (name: string) => {
   const dot = name.lastIndexOf(".");
@@ -2202,7 +2216,7 @@ function MachineView(props: {
             </span>
             <span className="grow">
               <b>Bản tin</b>
-              <small>Sáng 08:00 · tổng kết 21:00</small>
+              <small>Quét sáng 06:00 · tổng kết tối 21:00</small>
             </span>
           </div>
         </div>
