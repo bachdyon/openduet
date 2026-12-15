@@ -1432,14 +1432,12 @@ function TodoView(props: {
     const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
     return { task, todos, state, detail, at };
   });
-  const [startOfDay] = useState(
-    // oxlint-disable-next-line effecttsgo/global-date -- "today" for a display filter, read once on mount
-    () => new Date().setHours(0, 0, 0, 0),
-  );
+  // Today is only what is open: what needs the user and what is still working. Finished work was
+  // already reported in the chat, so it waits under Tất cả.
   const shown = rows
     .filter(
       (row) =>
-        range === "all" || row.state === "need" || row.state === "run" || row.at >= startOfDay,
+        row.state === "need" || row.state === "run" || row.state === "fail" || range === "all",
     )
     .toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need") || b.at - a.at);
   const questions = props.questions;
@@ -1483,7 +1481,7 @@ function TodoView(props: {
               className="range"
               onClick={() => setRange(value)}
             >
-              {value === "today" ? "Hôm nay" : "Tất cả"}
+              {value === "today" ? "Đang mở" : "Tất cả"}
             </button>
           ))}
         </div>
@@ -1538,7 +1536,7 @@ function TodoView(props: {
         {shown.length === 0 && questions.length === 0 && chatTodos.length === 0 ? (
           <p className="empty">
             {range === "today"
-              ? "Hôm nay chưa có việc nào. Gõ bên dưới để giao việc mới."
+              ? "Không có việc nào đang mở. Gõ bên dưới để giao việc mới."
               : "Chưa có việc nào trong kênh này."}
           </p>
         ) : null}
