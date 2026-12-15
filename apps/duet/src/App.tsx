@@ -760,6 +760,8 @@ function ChatView(props: {
     task.parent === props.threadId ||
     (channel.projectId !== null && task.projectId === channel.projectId);
   const items = buildTimeline(props.messages, tasks);
+  // Suggestions sit under the latest reply only; older ones would read as still to do.
+  const lastReplyId = items.findLast((item) => item.kind === "assistant")?.id;
   const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
   // A launch card already shows its session's progress; a separate running row only for the rest.
   const carded = new Set(
@@ -898,14 +900,16 @@ function ChatView(props: {
                   />
                 ))}
               </div>
-              <Suggestions
-                text={item.text}
-                scope={item.task?.threadId ?? "chat"}
-                current={props.currentTodos}
-                done={props.doneTodos}
-                onToggle={props.onToggleTodo}
-                onDo={props.onDoTodo}
-              />
+              {item.id === lastReplyId ? (
+                <Suggestions
+                  text={item.text}
+                  scope={item.task?.threadId ?? "chat"}
+                  current={props.currentTodos}
+                  done={props.doneTodos}
+                  onToggle={props.onToggleTodo}
+                  onDo={props.onDoTodo}
+                />
+              ) : null}
             </div>
           );
         })}
