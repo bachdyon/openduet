@@ -1,5 +1,6 @@
 // Small same-origin HTTP calls (apps/server/src/duet/http.ts). Plain fetch: no Effect runtime here.
 /* oxlint-disable effecttsgo/global-fetch -- browser-side calls from React handlers, outside an Effect runtime */
+import type { ChatAttachment } from "@t3tools/contracts";
 
 export interface DuetTask {
   readonly threadId: string;
@@ -36,6 +37,7 @@ export interface DuetTaskMessage {
   readonly role: "user" | "assistant";
   readonly fromAgent: boolean;
   readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
   readonly streaming: boolean;
 }

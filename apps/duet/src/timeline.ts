@@ -1,6 +1,11 @@
 // Turns the main session's messages and the sub-session list into what a channel shows.
 // Everything here is derived: the server sends plain messages and tasks, nothing is stored.
+import type { ChatAttachment } from "@t3tools/contracts";
+
 import type { ChannelState, DuetTask } from "./api.ts";
+
+/** Sent as the text of a message that is only attachments; the chat shows the files alone. */
+export const ATTACHMENTS_ONLY = "(Gửi kèm tệp)";
 
 export interface MainMessage {
   readonly id: string;
@@ -8,11 +13,17 @@ export interface MainMessage {
   /** Written by the user, not a wake note from the server or a sub-session. */
   readonly authored: boolean;
   readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly at: number;
 }
 
 export type TimelineItem =
-  | { readonly kind: "user"; readonly id: string; readonly text: string }
+  | {
+      readonly kind: "user";
+      readonly id: string;
+      readonly text: string;
+      readonly attachments?: ReadonlyArray<ChatAttachment>;
+    }
   | {
       readonly kind: "assistant";
       readonly id: string;
@@ -116,6 +127,7 @@ export function buildTimeline(
           kind: "user",
           id: message.id,
           text: stripChannelPrefix(message.text),
+          ...(message.attachments === undefined ? {} : { attachments: message.attachments }),
           channelTitle: replyingToChannel,
         });
       } else {

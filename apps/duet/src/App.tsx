@@ -1,4 +1,8 @@
-import { type OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
+import {
+  type ChatAttachment,
+  type OrchestrationV2ThreadProjection,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   derivePendingThreadRequests,
   type ThreadPendingUserInput,
@@ -35,6 +39,7 @@ import {
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
 import { RichText } from "./RichText.tsx";
 import {
+  ATTACHMENTS_ONLY,
   buildChannels,
   buildTimeline,
   buildTodos,
@@ -228,7 +233,11 @@ export function App() {
       };
     };
     return (projection?.messages ?? [])
-      .filter((message) => message.role !== "system" && message.text.trim() !== "")
+      .filter(
+        (message) =>
+          message.role !== "system" &&
+          (message.text.trim() !== "" || message.attachments.length > 0),
+      )
       .flatMap((message) => {
         const at = DateTime.toEpochMillis(message.createdAt);
         const answer = message.createdBy === "user" ? answerOf(message.text) : null;
@@ -237,6 +246,7 @@ export function App() {
           role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
           authored: message.createdBy === "user",
           text: answer?.text ?? message.text,
+          attachments: message.attachments,
           at,
         };
         // The question stays in the chat once answered, right above the answer.
@@ -323,13 +333,15 @@ export function App() {
     void setTodoDone(id, done).catch(() => refreshChannels());
   };
   // Sends from the chat box, showing the message at once instead of after the server echoes it.
-  const sendChat = (text: string) => {
+  const sendChat = (typed: string, attachments: ReadonlyArray<ChatAttachment> = []) => {
     if (connection === null) return Promise.reject(new Error("Chưa kết nối"));
+    const text = typed === "" ? ATTACHMENTS_ONLY : typed;
     const entry: Outgoing = {
       // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
       id: crypto.randomUUID(),
       threadId: threadId ?? "",
       text,
+      attachments,
       seen: echoes(messages, text),
     };
     setOutbox((current) => [...current, entry]);
@@ -343,6 +355,9 @@ export function App() {
           Object.fromEntries(
             live.questions.map((question, index) => [question.id, index === 0 ? text : UNANSWERED]),
           ),
+          attachments.length === 0 || live.questions[0] === undefined
+            ? undefined
+            : { [live.questions[0].id]: attachments },
         )
         .catch((cause: unknown) => {
           setOutbox((current) => current.filter((item) => item.id !== entry.id));
@@ -350,7 +365,12 @@ export function App() {
         });
     }
     return connection
-      .send(channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`, busy)
+      .send(
+        channel.id === MAIN_CHANNEL_ID ? text : `${channelPrefix(channel)}${text}`,
+        busy,
+        undefined,
+        attachments,
+      )
       .catch((cause: unknown) => {
         setOutbox((current) => current.filter((item) => item.id !== entry.id));
         throw cause;
@@ -411,7 +431,7 @@ export function App() {
             .filter(
               (item) => item.threadId === threadId && echoes(messages, item.text) <= item.seen,
             )
-            .map((item) => ({ id: item.id, text: item.text }))}
+            .map((item) => ({ id: item.id, text: item.text, attachments: item.attachments }))}
           tasks={tasks}
           questions={questions}
           connection={connection}
@@ -536,6 +556,7 @@ export function App() {
               }
               disabled={connection === null}
               onSend={sendChat}
+              onUpload={connection?.upload}
             />
           ) : null}
           <nav className="tabs">
@@ -776,6 +797,7 @@ interface Outgoing {
   readonly id: string;
   readonly threadId: string;
   readonly text: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
   /** How many matching messages the thread had when it was sent; one more means it arrived. */
   readonly seen: number;
 }
@@ -788,7 +810,11 @@ function ChatView(props: {
   /** The channel's secretary session. */
   readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
-  readonly outgoing: ReadonlyArray<{ readonly id: string; readonly text: string }>;
+  readonly outgoing: ReadonlyArray<{
+    readonly id: string;
+    readonly text: string;
+    readonly attachments: ReadonlyArray<ChatAttachment>;
+  }>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly connection: DuetConnection | null;
@@ -952,9 +978,12 @@ function ChatView(props: {
         {items.map((item) => {
           if (item.kind === "user") {
             return (
-              <div key={item.id} className="me">
-                {item.text}
-              </div>
+              <UserBubble
+                key={item.id}
+                text={item.text}
+                attachments={item.attachments}
+                connection={props.connection}
+              />
             );
           }
           const header = headers.has(item.id) ? item.reports : [];
@@ -993,9 +1022,12 @@ function ChatView(props: {
           );
         })}
         {props.outgoing.map((item) => (
-          <div key={item.id} className="me">
-            {item.text}
-          </div>
+          <UserBubble
+            key={item.id}
+            text={item.text}
+            attachments={item.attachments}
+            connection={props.connection}
+          />
         ))}
         {replying ? (
           <div className="thinking" role="status">
@@ -1219,6 +1251,83 @@ const takeDraft = (key: string) => {
   return saved;
 };
 
+interface PendingFile {
+  readonly key: string;
+  readonly name: string;
+  readonly size: number;
+  /** A local picture of a photo, shown while it uploads and until it is sent. */
+  readonly preview: string | null;
+  readonly attachment: ChatAttachment | null;
+  readonly failed: boolean;
+}
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1048576).toFixed(1)} MB`;
+
+/** What the user sent: their words, then the photos and files that went with it. */
+function UserBubble(props: {
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
+  readonly connection: DuetConnection | null;
+}) {
+  const attachments = props.attachments ?? [];
+  const text = props.text === ATTACHMENTS_ONLY ? "" : props.text;
+  return (
+    <>
+      {attachments.length > 0 ? (
+        <div className="me-files">
+          {attachments.map((attachment) => (
+            <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
+          ))}
+        </div>
+      ) : null}
+      {text !== "" ? <div className="me">{text}</div> : null}
+    </>
+  );
+}
+
+function SentFile(props: {
+  readonly attachment: ChatAttachment;
+  readonly connection: DuetConnection | null;
+}) {
+  const { attachment, connection } = props;
+  const [url, setUrl] = useState<string | null>(null);
+  // The address comes from the server over the socket.
+  useEffect(() => {
+    if (connection === null) return;
+    let live = true;
+    connection.attachmentUrl(attachment).then(
+      (next) => {
+        if (live) setUrl(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [attachment, connection]);
+  if (attachment.type === "image") {
+    return (
+      <a className="me-image" href={url ?? undefined} target="_blank" rel="noreferrer">
+        {url === null ? (
+          <span className="me-image-wait" />
+        ) : (
+          <img src={url} alt={attachment.name} />
+        )}
+      </a>
+    );
+  }
+  return (
+    <a className="me-file" href={url ?? undefined} target="_blank" rel="noreferrer">
+      <Icon name={attachment.mimeType.startsWith("video/") ? "image" : "file"} size={18} />
+      <span className="grow ellipsis">{attachment.name}</span>
+      <span className="muted">{fileSize(attachment.sizeBytes)}</span>
+    </a>
+  );
+}
+
 function Composer(props: {
   /** Where the refresh button keeps the draft across the reload. */
   readonly draftKey: string;
@@ -1228,15 +1337,56 @@ function Composer(props: {
   readonly setDraft: (text: string) => void;
   readonly placeholder: string;
   readonly disabled: boolean;
-  readonly onSend: (text: string) => Promise<void>;
+  readonly onSend: (text: string, attachments: ReadonlyArray<ChatAttachment>) => Promise<void>;
+  /** Given where files may go with a message: photos, videos and other files. */
+  readonly onUpload?: ((file: File) => Promise<ChatAttachment>) | undefined;
 }) {
   const [error, setError] = useState<string | null>(null);
   // Sends still going after a couple of seconds; a quick send shows nothing, so nothing shifts.
   const [slow, setSlow] = useState(0);
+  const [files, setFiles] = useState<ReadonlyArray<PendingFile>>([]);
+  const [picking, setPicking] = useState(false);
+  const uploading = files.some((file) => file.attachment === null && !file.failed);
+  const ready = files.flatMap((file) => (file.attachment === null ? [] : [file.attachment]));
+  const pick = (list: FileList | null) => {
+    setPicking(false);
+    const upload = props.onUpload;
+    if (list === null || upload === undefined) return;
+    for (const file of list) {
+      // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
+      const key = crypto.randomUUID();
+      const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+      setFiles((current) => [
+        ...current,
+        { key, name: file.name, size: file.size, preview, attachment: null, failed: false },
+      ]);
+      upload(file).then(
+        (attachment) =>
+          setFiles((current) =>
+            current.map((item) => (item.key === key ? { ...item, attachment } : item)),
+          ),
+        (cause: unknown) => {
+          setError(cause instanceof Error ? cause.message : `Không tải được ${file.name}`);
+          setFiles((current) =>
+            current.map((item) => (item.key === key ? { ...item, failed: true } : item)),
+          );
+        },
+      );
+    }
+  };
+  const drop = (key: string) =>
+    setFiles((current) => {
+      const gone = current.find((item) => item.key === key);
+      if (gone?.preview) URL.revokeObjectURL(gone.preview);
+      return current.filter((item) => item.key !== key);
+    });
+  const canSend = !props.disabled && !uploading && (props.draft.trim() !== "" || ready.length > 0);
   const send = () => {
     const text = props.draft.trim();
-    if (text === "" || props.disabled) return;
+    if (!canSend) return;
+    const sent = files;
     props.setDraft("");
+    setFiles([]);
     setError(null);
     let late = false;
     // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
@@ -1245,9 +1395,13 @@ function Composer(props: {
       setSlow((count) => count + 1);
     }, 2_000);
     props
-      .onSend(text)
+      .onSend(text, ready)
+      .then(() => {
+        for (const file of sent) if (file.preview) URL.revokeObjectURL(file.preview);
+      })
       .catch((cause: unknown) => {
         props.setDraft(text);
+        setFiles(sent);
         setError(cause instanceof Error ? cause.message : "Không gửi được tin");
       })
       .finally(() => {
@@ -1274,6 +1428,59 @@ function Composer(props: {
       {props.note !== undefined ? <p className="note">{props.note}</p> : null}
       {error ? <p className="note error">{error}</p> : null}
       {slow > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
+      {picking ? (
+        <div className="attach-menu">
+          <label>
+            <Icon name="camera" size={20} />
+            Chụp ảnh
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(event) => pick(event.target.files)}
+            />
+          </label>
+          <label>
+            <Icon name="image" size={20} />
+            Ảnh, video
+            <input
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              hidden
+              onChange={(event) => pick(event.target.files)}
+            />
+          </label>
+          <label>
+            <Icon name="file" size={20} />
+            Tệp
+            <input type="file" multiple hidden onChange={(event) => pick(event.target.files)} />
+          </label>
+        </div>
+      ) : null}
+      {files.length > 0 ? (
+        <div className="attach-tray">
+          {files.map((file) => (
+            <div
+              key={file.key}
+              className={`attach-chip${file.failed ? " failed" : ""}${file.attachment === null && !file.failed ? " busy" : ""}`}
+            >
+              {file.preview ? (
+                <img src={file.preview} alt="" />
+              ) : (
+                <span className="attach-name">
+                  <Icon name="file" size={16} />
+                  {file.name}
+                </span>
+              )}
+              <button type="button" aria-label={`Bỏ ${file.name}`} onClick={() => drop(file.key)}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <form
         className="composer"
         onSubmit={(event) => {
@@ -1281,6 +1488,17 @@ function Composer(props: {
           send();
         }}
       >
+        {props.onUpload !== undefined ? (
+          <button
+            type="button"
+            className="attach"
+            aria-label="Đính kèm"
+            aria-expanded={picking}
+            onClick={() => setPicking((open) => !open)}
+          >
+            <Icon name="plus" size={22} />
+          </button>
+        ) : null}
         <textarea
           value={props.draft}
           rows={1}
@@ -1289,12 +1507,7 @@ function Composer(props: {
           enterKeyHint="enter"
           onChange={(event) => props.setDraft(event.target.value)}
         />
-        <button
-          type="submit"
-          className="send"
-          aria-label="Gửi"
-          disabled={props.draft.trim() === "" || props.disabled}
-        >
+        <button type="submit" className="send" aria-label="Gửi" disabled={!canSend}>
           <Icon name="send" size={20} />
         </button>
       </form>
@@ -1957,9 +2170,12 @@ function SessionSheet(props: {
             Thư ký nhắn thêm: {message.text.slice(0, 140)}
           </p>
         ) : (
-          <div key={message.id} className="me">
-            {message.text}
-          </div>
+          <UserBubble
+            key={message.id}
+            text={message.text}
+            attachments={message.attachments}
+            connection={props.connection}
+          />
         ),
       )}
       {task.status === "running" ? (
@@ -1984,11 +2200,17 @@ function SessionSheet(props: {
           setDraft={setDraft}
           placeholder={`Nhắn tin cho ${providerName(task.provider)}`}
           disabled={props.connection === null}
-          onSend={(text) =>
+          onSend={(text, attachments) =>
             props.connection === null
               ? Promise.reject(new Error("Chưa kết nối"))
-              : props.connection.send(text, live, task.threadId)
+              : props.connection.send(
+                  text === "" ? ATTACHMENTS_ONLY : text,
+                  live,
+                  task.threadId,
+                  attachments,
+                )
           }
+          onUpload={props.connection?.upload}
         />
       </div>
     </section>

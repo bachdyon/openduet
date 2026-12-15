@@ -2,7 +2,10 @@
 // one or a channel's.
 // The session cookie (same origin) authenticates it; a pairing token in the URL hash mints that cookie.
 import {
+  type ChatAttachment,
   CommandId,
+  isProviderSendTurnSupportedImageMimeType,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   MessageId,
   ORCHESTRATION_PROTOCOL_VERSION,
   type OrchestrationV2ThreadProjection,
@@ -27,6 +30,16 @@ import * as Socket from "effect/socket/Socket";
 
 export const MAIN_THREAD_ID = ThreadId.make("openduet-main");
 
+type Rpc = RpcClient.FromGroup<typeof WsRpcGroup>;
+type UploadSlotInput = Parameters<Rpc["attachments.createUploadUrl"]>[0];
+type AssetUrlInput = Parameters<Rpc["assets.createUrl"]>[0];
+interface Calls {
+  readonly uploadSlot: (
+    input: UploadSlotInput,
+  ) => Promise<{ readonly attachmentId: string; readonly relativeUrl: string }>;
+  readonly assetUrl: (input: AssetUrlInput) => Promise<string>;
+}
+
 type DispatchCommand = Parameters<
   RpcClient.FromGroup<typeof WsRpcGroup>["orchestration.dispatchCommand"]
 >[0];
@@ -35,8 +48,21 @@ export type ConnectionStatus = "connecting" | "online" | "offline" | "signed-out
 
 export interface DuetConnection {
   /** `busy`: a run is active, so the message waits for it instead of starting now. */
-  readonly send: (text: string, busy: boolean, threadId?: string) => Promise<void>;
-  readonly answer: (requestId: RuntimeRequestId, answers: Record<string, string>) => Promise<void>;
+  readonly send: (
+    text: string,
+    busy: boolean,
+    threadId?: string,
+    attachments?: ReadonlyArray<ChatAttachment>,
+  ) => Promise<void>;
+  /** Stores a file on the server, ready to go with a message. */
+  readonly upload: (file: File) => Promise<ChatAttachment>;
+  /** A short-lived address that shows an attachment already sent. */
+  readonly attachmentUrl: (attachment: ChatAttachment) => Promise<string>;
+  readonly answer: (
+    requestId: RuntimeRequestId,
+    answers: Record<string, string>,
+    attachmentsByQuestionId?: Record<string, ReadonlyArray<ChatAttachment>>,
+  ) => Promise<void>;
   /** Approves or declines a sub-session's permission request; only the user may do this. */
   readonly decide: (threadId: string, requestId: string, approve: boolean) => Promise<void>;
   readonly close: () => void;
@@ -101,11 +127,15 @@ export function connect(
 ): DuetConnection {
   const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}`;
   let dispatchNow: ((command: DispatchCommand) => Promise<void>) | undefined;
+  let callNow: Calls | undefined;
   let online = false;
   let waiters: Array<() => void> = [];
   const setStatus = (status: ConnectionStatus) => {
     online = status === "online";
-    if (!online) dispatchNow = undefined;
+    if (!online) {
+      dispatchNow = undefined;
+      callNow = undefined;
+    }
     handlers.onStatus(status);
     if (online) {
       const ready = waiters;
@@ -140,6 +170,14 @@ export function connect(
           state = applyThreadStreamItem(state, item);
           if (item.kind === "snapshot" || item.kind === "synchronized") {
             dispatchNow = dispatchHere;
+            callNow = {
+              uploadSlot: (input) =>
+                Effect.runPromiseWith(services)(rpc["attachments.createUploadUrl"](input)),
+              assetUrl: (input) =>
+                Effect.runPromiseWith(services)(rpc["assets.createUrl"](input)).then(
+                  (result) => result.relativeUrl,
+                ),
+            };
             setStatus("online");
           }
           handlers.onState(state.projection);
@@ -214,8 +252,59 @@ export function connect(
       ? lastError
       : new Error("Chưa gửi được, mạng đang chập chờn. Thử lại nhé.");
   };
+  const calls = async () => {
+    await whenOnline(15_000);
+    if (callNow === undefined) throw new Error("Chưa kết nối");
+    return callNow;
+  };
+  const urls = new Map<string, Promise<string>>();
   return {
-    send: (text, busy, target) => {
+    upload: async (file) => {
+      const mimeType = file.type || "application/octet-stream";
+      // A photo the model can see goes as an image; anything else (video, PDF, a huge photo)
+      // goes as a file the agent opens from its path.
+      const image =
+        isProviderSendTurnSupportedImageMimeType(mimeType) &&
+        file.size <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES;
+      const name = file.name.trim() || (image ? "anh.jpg" : "tep");
+      const slot = await (
+        await calls()
+      ).uploadSlot(
+        image
+          ? { type: "image", name, mimeType: mimeType as "image/png", sizeBytes: file.size }
+          : { type: "file", name, mimeType, sizeBytes: file.size },
+      );
+      // oxlint-disable-next-line effecttsgo/global-fetch -- sends a file's bytes from a React handler, outside an Effect runtime.
+      const response = await fetch(slot.relativeUrl, {
+        method: "POST",
+        headers: { "content-type": mimeType },
+        credentials: "same-origin",
+        body: file,
+      });
+      if (!response.ok) throw new Error(`Không tải được ${name} lên (${response.status})`);
+      return image
+        ? { type: "image", id: slot.attachmentId, name, mimeType, sizeBytes: file.size }
+        : { type: "file", id: slot.attachmentId, name, mimeType, sizeBytes: file.size };
+    },
+    attachmentUrl: (attachment) => {
+      const known = urls.get(attachment.id);
+      if (known !== undefined) return known;
+      const url = calls().then((api) =>
+        api.assetUrl({
+          resource: {
+            _tag: "attachment",
+            attachmentId: attachment.id,
+            fileName: attachment.name,
+            mimeType: attachment.mimeType,
+            disposition: attachment.type === "image" ? "inline" : "attachment",
+          },
+        }),
+      );
+      urls.set(attachment.id, url);
+      url.catch(() => urls.delete(attachment.id));
+      return url;
+    },
+    send: (text, busy, target, attachments = []) => {
       const id = newId();
       return dispatch({
         type: "message.dispatch",
@@ -223,19 +312,28 @@ export function connect(
         threadId: target === undefined ? threadId : ThreadId.make(target),
         messageId: MessageId.make(`duet:${id}`),
         text,
-        attachments: [],
+        attachments,
         createdBy: "user",
         creationSource: "web",
         dispatchMode: busy ? { type: "queue_after_active" } : { type: "start_immediately" },
       });
     },
-    answer: (requestId, answers) =>
+    answer: (requestId, answers, attachmentsByQuestionId) =>
       dispatch({
         type: "runtime-request.respond",
         commandId: CommandId.make(`duet:${newId()}`),
         threadId,
         requestId,
         answers,
+        // The contract takes images and files only; the uploader makes nothing else.
+        ...(attachmentsByQuestionId === undefined
+          ? {}
+          : {
+              attachmentsByQuestionId: attachmentsByQuestionId as Record<
+                string,
+                ReadonlyArray<Exclude<ChatAttachment, { readonly type: string & {} }>>
+              >,
+            }),
       }),
     decide: (threadId, requestId, approve) =>
       dispatch({

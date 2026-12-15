@@ -1,6 +1,7 @@
 // openduet heartbeat (SPEC section 4): plain code, no model calls. It watches the main session and
 // the sub-sessions it launched, pushes what needs the user, and notices work that went quiet.
 import {
+  type ChatAttachment,
   CommandId,
   MessageId,
   type ProjectId,
@@ -83,6 +84,7 @@ export interface DuetTaskMessage {
   readonly role: "user" | "assistant";
   readonly fromAgent: boolean;
   readonly text: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
   readonly streaming: boolean;
 }
@@ -711,12 +713,17 @@ const make = Effect.gen(function* () {
       if (!tracked.has(threadId)) return null;
       const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
       return messages
-        .filter((message) => message.role !== "system" && message.text.trim() !== "")
+        .filter(
+          (message) =>
+            message.role !== "system" &&
+            (message.text.trim() !== "" || message.attachments.length > 0),
+        )
         .map((message): DuetTaskMessage => ({
           id: message.id,
           role: message.role === "assistant" ? "assistant" : "user",
           fromAgent: message.createdBy !== "user",
           text: message.text,
+          attachments: message.attachments,
           createdAt: DateTime.formatIso(message.createdAt),
           streaming: message.streaming,
         }));

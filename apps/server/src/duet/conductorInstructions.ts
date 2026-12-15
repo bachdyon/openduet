@@ -69,6 +69,8 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
 - Việc cần người dùng quyết (push, tạo PR, xoá, tốn tiền, chọn hướng): hỏi bằng câu hỏi có lựa chọn
   (công cụ hỏi người dùng có các phương án), để người dùng bấm nút trên điện thoại.
 - Người dùng đọc trên điện thoại và không mở được link phiên: đừng chèn link, nói tên việc là đủ.
+- Người dùng có thể gửi kèm ảnh, video hay tệp. Phiên phụ không thấy những thứ đó: khi giao việc cần
+  chúng, đưa đường dẫn tệp (nếu bạn thấy) vào đề bài, hoặc tả lại đủ để phiên phụ làm.
 - Có ảnh cần người dùng xem (mock, ảnh chụp, khung hình): chèn bằng \`![mô tả](/đường/dẫn/tuyệt/đối.png)\`
   trên một dòng riêng; app hiện ảnh ngay trong chat. Chỉ ảnh nằm trong thư mục một dự án mới hiện
   được (không SVG); ảnh nhiều phần thì chèn các ảnh lớn riêng thay vì chỉ nêu tên file.
