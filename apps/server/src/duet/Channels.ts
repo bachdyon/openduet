@@ -18,7 +18,7 @@ export const DuetChannel = Schema.Struct({
   /** `null` for a topic channel, which has no project behind it. */
   projectId: Schema.NullOr(Schema.String),
   title: Schema.String,
-  /** An emoji, or "" for the default mark. */
+  /** `<glyph>:<tone>`, or "" for the default mark. */
   icon: Schema.String,
   /** What the secretary should know about the channel; sent along with each message from it. */
   purpose: Schema.String,
@@ -133,7 +133,7 @@ const make = Effect.gen(function* () {
       id,
       projectId: input.projectId,
       title,
-      icon: [...input.icon.trim()].slice(0, 4).join(""),
+      icon: /^[a-z]{1,16}:[a-z]{1,16}$/.test(input.icon) ? input.icon : "",
       purpose: clean(input.purpose, 400),
       aliases:
         existing === undefined

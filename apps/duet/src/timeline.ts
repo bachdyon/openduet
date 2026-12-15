@@ -32,7 +32,7 @@ export interface Channel {
   readonly projectId: string | null;
   readonly projectTitle: string | null;
   readonly title: string;
-  /** An emoji the user picked, or "" for the default mark. */
+  /** `<glyph>:<tone>` the user picked, or "" for the default mark. */
   readonly icon: string;
   readonly purpose: string;
   /** Titles the channel had before; their messages still belong to it. */

@@ -949,10 +949,6 @@ code {
   color: var(--ink2);
 }
 
-.tile.emoji {
-  font-size: 19px;
-  line-height: 1;
-}
 .dialog-scrim {
   position: fixed;
   inset: 0;
@@ -985,23 +981,53 @@ code {
   justify-content: center;
   gap: 18px;
 }
-.icon-big {
-  font-size: 40px;
-  line-height: 1;
+.tile.huge {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+}
+.icon-picker {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+.tone-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.swatch::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px currentColor;
 }
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
+  gap: 6px;
 }
-.icon-grid button {
+.icon-grid .tile {
+  width: auto;
+  height: auto;
   aspect-ratio: 1;
-  border-radius: 12px;
-  font-size: 21px;
+  border-radius: 10px;
 }
-.icon-grid button.on {
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1.5px var(--ink3);
+.icon-grid .tile.tone-plain {
+  color: var(--ink2);
 }
 .dialog label {
   display: grid;
