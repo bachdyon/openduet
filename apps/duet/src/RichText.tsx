@@ -15,7 +15,7 @@ function inline(text: string): ReactNode[] {
     if (part.startsWith("`") && part.endsWith("`")) {
       nodes.push(<code key={at}>{part.slice(1, -1)}</code>);
     } else if (part.startsWith("**") && part.endsWith("**")) {
-      nodes.push(<b key={at}>{part.slice(2, -2)}</b>);
+      nodes.push(<b key={at}>{inline(part.slice(2, -2))}</b>);
     } else {
       nodes.push(part);
     }

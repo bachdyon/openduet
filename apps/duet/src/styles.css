@@ -1495,3 +1495,18 @@ code {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.spark circle {
+  transition: transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* .sheet > * centers children, which would stretch the user's bubbles to the edge. */
+/* A message bubble fits its text, kept on the right with room on the left. */
+.me:not(.brief) {
+  width: fit-content;
+  max-width: calc(100% - 80px);
+  margin-left: auto;
+}
+.sheet > .me:not(.brief) {
+  max-width: min(calc(100% - 80px), 360px);
+  margin-right: max(16px, calc(50% - 204px));
+}

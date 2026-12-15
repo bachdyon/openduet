@@ -64,6 +64,14 @@ const ago = (iso: string | null) => {
   return `${Math.round(minutes / (24 * 60))} ngày trước`;
 };
 
+/** How long a running session has been at it: "vừa xong" would read as finished. */
+const runningFor = (iso: string | null) => {
+  const label = ago(iso);
+  if (label === "vừa xong") return "vừa bắt đầu";
+  if (label.endsWith("phút")) return `đã ${label}`;
+  return label === "" ? "" : `từ ${label}`;
+};
+
 // Remembers which finished sub-sessions the user has opened, to mark the rest as new.
 const SEEN_KEY = "openduet.seen";
 const CHANNEL_KEY = "openduet.channel";
@@ -761,7 +769,7 @@ function ChatView(props: {
           >
             <Spark />
             <span className="grow ellipsis">{task.title}</span>
-            <span className="muted">{task.stuck ? "có vẻ kẹt" : ago(task.startedAt)}</span>
+            <span className="muted">{task.stuck ? "có vẻ kẹt" : runningFor(task.startedAt)}</span>
           </button>
         ))}
         {waiting.map((task) => (
@@ -797,20 +805,35 @@ const isRecent = (at: number, within: number) =>
 
 // Three dots of falling size orbiting their center, turned a notch at a time from a timer rather
 // than by a CSS animation, which would repaint every frame.
+// Three dots on the corners of a triangle; every step each one hops to the next corner, sliding
+// there with a short CSS transition, so they trade places rather than spin.
+const SPOTS = [
+  [9, 3.2],
+  [14.2, 12.4],
+  [3.8, 12.4],
+] as const;
+const DOT_SIZES = [2.6, 1.9, 1.3] as const;
+
 function Spark() {
-  const [turn, setTurn] = useState(0);
+  const [step, setStep] = useState(0);
   useEffect(() => {
     // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
-    const timer = setInterval(() => setTurn((current) => (current + 30) % 360), 90);
+    const timer = setInterval(() => setStep((current) => (current + 1) % 3), 420);
     return () => clearInterval(timer);
   }, []);
   return (
     <svg className="spark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <g transform={`rotate(${turn} 9 9)`} fill="currentColor">
-        <circle cx="9" cy="3" r="2.6" />
-        <circle cx="14.2" cy="12" r="1.9" />
-        <circle cx="3.8" cy="12" r="1.3" />
-      </g>
+      {DOT_SIZES.map((size, dot) => {
+        const [x, y] = SPOTS[(dot + step) % 3]!;
+        return (
+          <circle
+            key={size}
+            r={size}
+            fill="currentColor"
+            style={{ transform: `translate(${x}px, ${y}px)` }}
+          />
+        );
+      })}
     </svg>
   );
 }
@@ -1632,7 +1655,7 @@ function SessionSheet(props: {
               ? "Có vẻ kẹt, không có tiến triển"
               : `${providerName(task.provider)} đang làm`}
           </span>
-          <span className="muted">{ago(task.startedAt)}</span>
+          <span className="muted">{runningFor(task.startedAt)}</span>
         </div>
       ) : null}
       {task.status === "done" ? (
