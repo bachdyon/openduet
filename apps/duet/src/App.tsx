@@ -363,6 +363,11 @@ export function App() {
           busy={busy}
           onMenu={() => setDrawer(true)}
           onChannelInfo={() => setChannelSheet("edit")}
+          onRestart={() =>
+            openChannelSession(channel.id, channel.title, true).then((opened) => {
+              setSessions((current) => ({ ...current, [channel.id]: opened }));
+            })
+          }
           onOpenTask={openSession}
           onDecide={decide}
           currentTodos={new Set(todos.map((todo) => todo.id))}
@@ -421,13 +426,6 @@ export function App() {
             saveChannel(input).then((saved) => {
               void refreshChannels();
               setChannelKey(saved.id);
-              setChannelSheet(null);
-              goTab("chat");
-            })
-          }
-          onRestart={() =>
-            openChannelSession(channel.id, channel.title, true).then((opened) => {
-              setSessions((current) => ({ ...current, [channel.id]: opened }));
               setChannelSheet(null);
               goTab("chat");
             })
@@ -633,6 +631,68 @@ function TabButton(props: {
   );
 }
 
+// The round button at the top right, apart from the channel's title; its items open in a menu.
+function MoreMenu(props: {
+  readonly items: ReadonlyArray<{
+    readonly label: string;
+    readonly detail?: string;
+    readonly run: () => Promise<void>;
+  }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="fab"
+        aria-label="Thêm"
+        aria-expanded={open}
+        onClick={() => {
+          setError(null);
+          setOpen(!open);
+        }}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="12" cy="5.5" r="2" />
+          <circle cx="12" cy="12" r="2" />
+          <circle cx="12" cy="18.5" r="2" />
+        </svg>
+      </button>
+      {open ? (
+        <>
+          <button
+            type="button"
+            className="more-scrim"
+            aria-label="Đóng"
+            onClick={() => setOpen(false)}
+          />
+          <div className="more-menu" role="menu">
+            {props.items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() =>
+                  void item.run().then(
+                    () => setOpen(false),
+                    (cause: unknown) =>
+                      setError(cause instanceof Error ? cause.message : "Chưa làm được"),
+                  )
+                }
+              >
+                <b>{item.label}</b>
+                {item.detail === undefined ? null : <small>{item.detail}</small>}
+              </button>
+            ))}
+            {error === null ? null : <p className="note error">{error}</p>}
+          </div>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function TopBar(props: { readonly onMenu: () => void; readonly children?: React.ReactNode }) {
   return (
     <header className="top">
@@ -667,6 +727,8 @@ function ChatView(props: {
   readonly busy: boolean;
   readonly onMenu: () => void;
   readonly onChannelInfo: () => void;
+  /** Starts the channel's secretary over in a new session. */
+  readonly onRestart: () => Promise<void>;
   readonly onOpenTask: (threadId: string) => void;
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
   readonly currentTodos: ReadonlySet<string>;
@@ -753,6 +815,18 @@ function ChatView(props: {
             </small>
           </span>
         </button>
+        {isMain ? null : (
+          <MoreMenu
+            items={[
+              { label: "Sửa kênh", run: async () => props.onChannelInfo() },
+              {
+                label: "Bắt đầu phiên mới",
+                detail: "Thư ký kênh bắt đầu lại với chỉ dẫn mới nhất. Chat cũ sẽ không hiện nữa.",
+                run: props.onRestart,
+              },
+            ]}
+          />
+        )}
       </TopBar>
       <main className="feed">
         {items.length === 0 && props.status === "online" ? (
@@ -1747,7 +1821,6 @@ function ChannelDialog(props: {
   readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
   readonly onClose: () => void;
   readonly onSave: (input: ChannelInput) => Promise<void>;
-  readonly onRestart: () => Promise<void>;
   readonly onRemove: () => Promise<void>;
 }) {
   const { channel } = props;
@@ -1851,19 +1924,6 @@ function ChannelDialog(props: {
             {channel === null ? "Tạo" : "Lưu"}
           </button>
         </div>
-        {channel !== null ? (
-          <button
-            type="button"
-            className="dialog-restart"
-            disabled={busy}
-            onClick={() => run(props.onRestart)}
-          >
-            Bắt đầu phiên mới
-            <small>
-              Thư ký kênh này bắt đầu lại với chỉ dẫn mới nhất. Chat cũ của kênh sẽ không hiện nữa.
-            </small>
-          </button>
-        ) : null}
         {channel !== null ? (
           <button
             type="button"
