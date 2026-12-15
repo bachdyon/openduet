@@ -1,6 +1,6 @@
 // Turns the main session's messages and the sub-session list into what a channel shows.
 // Everything here is derived: the server sends plain messages and tasks, nothing is stored.
-import type { DuetTask } from "./api.ts";
+import type { ChannelState, DuetTask } from "./api.ts";
 
 export interface MainMessage {
   readonly id: string;
@@ -23,8 +23,12 @@ export type TimelineItem =
       readonly launched: ReadonlyArray<DuetTask>;
     };
 
+export const MAIN_CHANNEL_ID = "main";
+
 export interface Channel {
-  /** `null` is the main channel ("Mọi thứ"). */
+  /** `MAIN_CHANNEL_ID` for "Mọi thứ", `project:<id>` or `topic:<name>` otherwise. */
+  readonly id: string;
+  /** Set for a project channel; `null` for the main channel and topic channels. */
   readonly projectId: string | null;
   readonly title: string;
   readonly subtitle: string;
@@ -90,7 +94,7 @@ export function buildTimeline(
     });
   }
 
-  if (channel.projectId === null) return all;
+  if (channel.id === MAIN_CHANNEL_ID) return all;
 
   // A project channel keeps what concerns its sub-sessions: the request that launched one,
   // the launch reply, reports on them, and messages sent from inside the channel.
@@ -113,6 +117,7 @@ export function buildTimeline(
 export function buildChannels(
   tasks: ReadonlyArray<DuetTask>,
   mainQuestions: number,
+  stored: ChannelState,
 ): ReadonlyArray<Channel> {
   const approvals = (list: ReadonlyArray<DuetTask>) =>
     list.filter((task) => task.approval !== null).length;
@@ -122,28 +127,50 @@ export function buildChannels(
     list.push(task);
     byProject.set(task.projectId, list);
   }
-  const projects = [...byProject.values()]
-    .map((list) => list.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)))
-    .toSorted((a, b) => Date.parse(b[0]!.createdAt) - Date.parse(a[0]!.createdAt));
+  const recent = (list: ReadonlyArray<DuetTask>) =>
+    list.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const projectSubtitle = (list: ReadonlyArray<DuetTask>) => {
+    if (list.length === 0) return "Chưa có việc nào";
+    const running = list.filter((task) => task.status === "running").length;
+    if (running > 0) return `${running} việc đang làm`;
+    return `${list[0]!.title} · ${TASK_STATUS[list[0]!.status].toLowerCase()}`;
+  };
+
+  const channels: Array<Channel & { readonly at: number }> = [];
+  const seen = new Set<string>();
+  for (const [projectId, list] of byProject) {
+    if (stored.hiddenProjects.includes(projectId)) continue;
+    const sorted = recent(list);
+    seen.add(projectId);
+    channels.push({
+      id: `project:${projectId}`,
+      projectId,
+      title: sorted[0]!.projectTitle,
+      subtitle: projectSubtitle(sorted),
+      attention: approvals(sorted),
+      at: Date.parse(sorted[0]!.createdAt),
+    });
+  }
+  for (const channel of stored.channels) {
+    if (channel.projectId !== null && seen.has(channel.projectId)) continue;
+    channels.push({
+      id: channel.id,
+      projectId: channel.projectId,
+      title: channel.title,
+      subtitle: channel.projectId === null ? "Chủ đề" : projectSubtitle([]),
+      attention: 0,
+      at: Date.parse(channel.createdAt),
+    });
+  }
   return [
     {
+      id: MAIN_CHANNEL_ID,
       projectId: null,
       title: "Mọi thứ",
       subtitle: "Kênh chính · thư ký của bạn",
       attention: approvals(tasks) + mainQuestions,
     },
-    ...projects.map((list) => {
-      const running = list.filter((task) => task.status === "running").length;
-      return {
-        projectId: list[0]!.projectId,
-        title: list[0]!.projectTitle,
-        subtitle:
-          running > 0
-            ? `${running} việc đang làm`
-            : `${list[0]!.title} · ${TASK_STATUS[list[0]!.status].toLowerCase()}`,
-        attention: approvals(list),
-      };
-    }),
+    ...channels.toSorted((a, b) => b.at - a.at),
   ];
 }
 

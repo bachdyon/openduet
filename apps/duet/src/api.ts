@@ -59,6 +59,46 @@ export async function fetchProviders(): Promise<ReadonlyArray<DuetProvider>> {
   return body.providers ?? [];
 }
 
+export interface StoredChannel {
+  readonly id: string;
+  readonly projectId: string | null;
+  readonly title: string;
+  readonly createdAt: string;
+}
+
+export interface ChannelState {
+  readonly channels: ReadonlyArray<StoredChannel>;
+  readonly hiddenProjects: ReadonlyArray<string>;
+  readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+}
+
+export async function fetchChannels(): Promise<ChannelState> {
+  const response = await fetch("/api/duet/channels", { credentials: "same-origin" });
+  if (!response.ok) return { channels: [], hiddenProjects: [], projects: [] };
+  return (await response.json()) as ChannelState;
+}
+
+const postJson = (url: string, body: unknown) =>
+  fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export async function addChannel(
+  input: { readonly projectId: string } | { readonly title: string },
+): Promise<StoredChannel> {
+  const response = await postJson("/api/duet/channels/add", input);
+  if (!response.ok) throw new Error("Không tạo được kênh");
+  return ((await response.json()) as { channel: StoredChannel }).channel;
+}
+
+export async function removeChannel(id: string, projectId: string | null): Promise<void> {
+  const response = await postJson("/api/duet/channels/remove", { id, projectId });
+  if (!response.ok) throw new Error("Không bỏ được kênh");
+}
+
 export type PushState = "unsupported" | "off" | "on" | "denied";
 
 const pushSupported = () =>

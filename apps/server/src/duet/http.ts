@@ -11,6 +11,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { AddChannelInput, DuetChannels } from "./Channels.ts";
 import { DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
@@ -129,7 +130,52 @@ const machineRoute = HttpRouter.add(
   ),
 );
 
+const channelsRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/channels",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const channels = yield* DuetChannels;
+      return HttpServerResponse.jsonUnsafe(yield* channels.list);
+    }),
+  ),
+);
+
+const addChannelRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/channels/add",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const channels = yield* DuetChannels;
+      const input = yield* HttpServerRequest.schemaBodyJson(AddChannelInput);
+      const channel = yield* channels.add(input);
+      return channel === null ? notFound() : HttpServerResponse.jsonUnsafe({ channel });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
+const removeChannelRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/channels/remove",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const channels = yield* DuetChannels;
+      const input = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({ id: Schema.String, projectId: Schema.NullOr(Schema.String) }),
+      );
+      yield* channels.remove(input);
+      return HttpServerResponse.jsonUnsafe({ ok: true });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
 export const routes = Layer.mergeAll(
+  channelsRoute,
+  addChannelRoute,
+  removeChannelRoute,
   pushKeyRoute,
   subscribeRoute,
   unsubscribeRoute,

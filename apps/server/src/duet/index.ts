@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
+import * as Channels from "./Channels.ts";
 import * as Conductor from "./Conductor.ts";
 import * as Heartbeat from "./Heartbeat.ts";
 import * as Push from "./Push.ts";
@@ -16,6 +17,7 @@ export const layer = Layer.effectDiscard(
   }),
 ).pipe(
   Layer.provideMerge(Heartbeat.layer),
+  Layer.provideMerge(Channels.layer),
   Layer.provideMerge(Push.layer),
   Layer.provide(ProjectionStoreV2.layer),
 );

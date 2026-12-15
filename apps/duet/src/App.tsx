@@ -7,15 +7,19 @@ import * as DateTime from "effect/DateTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  addChannel,
+  type ChannelState,
   currentPushState,
   type DuetProvider,
   type DuetTask,
   type DuetTaskMessage,
   enablePush,
+  fetchChannels,
   fetchProviders,
   fetchTaskMessages,
   fetchTasks,
   type PushState,
+  removeChannel,
 } from "./api.ts";
 import {
   type ConnectionStatus,
@@ -31,13 +35,13 @@ import {
   buildTimeline,
   type Channel,
   channelPrefix,
+  MAIN_CHANNEL_ID,
   type MainMessage,
   taskLabel,
   taskTone,
 } from "./timeline.ts";
 
 const ACTIVE_RUN = new Set(["preparing", "queued", "starting", "running", "waiting"]);
-const MAIN_CHANNEL_KEY = "main";
 
 type Tab = "chat" | "todo" | "machine";
 
@@ -72,12 +76,18 @@ export function App() {
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
   const [tab, setTab] = useState<Tab>("chat");
-  const [channelKey, setChannelKey] = useState(MAIN_CHANNEL_KEY);
+  const [channelKey, setChannelKey] = useState(MAIN_CHANNEL_ID);
   const [drawer, setDrawer] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [seen, setSeen] = useState(loadSeen);
   const [draft, setDraft] = useState("");
+  const [stored, setStored] = useState<ChannelState>({
+    channels: [],
+    hiddenProjects: [],
+    projects: [],
+  });
+  const [channelSheet, setChannelSheet] = useState<"new" | "info" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +110,18 @@ export function App() {
 
   const signedIn = auth === "in";
   const refreshTasks = () => fetchTasks().then(setTasks);
+  const refreshChannels = () => fetchChannels().then(setStored);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let stopped = false;
+    void fetchChannels().then((next) => {
+      if (!stopped) setStored(next);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [signedIn]);
 
   // Polls the sub-session list while the app is on screen, and at once when it comes back.
   useEffect(() => {
@@ -138,10 +160,8 @@ export function App() {
   );
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
   const questions = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
-  const channels = buildChannels(tasks, questions.length);
-  const channel =
-    channels.find((candidate) => (candidate.projectId ?? MAIN_CHANNEL_KEY) === channelKey) ??
-    channels[0]!;
+  const channels = buildChannels(tasks, questions.length, stored);
+  const channel = channels.find((candidate) => candidate.id === channelKey) ?? channels[0]!;
   const approvals = tasks.filter((task) => task.approval !== null);
   const unread = tasks.filter((task) => isUnread(task, seen)).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
@@ -181,7 +201,7 @@ export function App() {
     );
   }
 
-  const sheetOpen = sessionsOpen || task !== null;
+  const sheetOpen = sessionsOpen || task !== null || channelSheet !== null;
   return (
     <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
       {tab === "chat" ? (
@@ -194,6 +214,7 @@ export function App() {
           status={status}
           busy={busy}
           onMenu={() => setDrawer(true)}
+          onChannelInfo={() => setChannelSheet("info")}
           onOpenTask={openSession}
           onDecide={decide}
         />
@@ -207,7 +228,7 @@ export function App() {
           onOpenTask={openSession}
           onDecide={decide}
           onOpenChat={() => {
-            setChannelKey(MAIN_CHANNEL_KEY);
+            setChannelKey(MAIN_CHANNEL_ID);
             goTab("chat");
           }}
         />
@@ -229,10 +250,38 @@ export function App() {
           onOpen={openSession}
           onNew={() => {
             setSessionsOpen(false);
-            setChannelKey(MAIN_CHANNEL_KEY);
+            setChannelKey(MAIN_CHANNEL_ID);
             setTab("chat");
             setDraft("Mở một phiên mới để ");
           }}
+        />
+      ) : null}
+      {channelSheet === "new" ? (
+        <NewChannelSheet
+          stored={stored}
+          channels={channels}
+          onClose={() => setChannelSheet(null)}
+          onCreate={(input) =>
+            addChannel(input).then((created) => {
+              void refreshChannels();
+              setChannelKey(created.id);
+              setChannelSheet(null);
+              goTab("chat");
+            })
+          }
+        />
+      ) : null}
+      {channelSheet === "info" && channel.id !== MAIN_CHANNEL_ID ? (
+        <ChannelInfoSheet
+          channel={channel}
+          onClose={() => setChannelSheet(null)}
+          onRemove={() =>
+            removeChannel(channel.id, channel.projectId).then(() => {
+              void refreshChannels();
+              setChannelKey(MAIN_CHANNEL_ID);
+              setChannelSheet(null);
+            })
+          }
         />
       ) : null}
       {task !== null ? (
@@ -251,13 +300,17 @@ export function App() {
             <Composer
               draft={draft}
               setDraft={setDraft}
-              placeholder={channel.projectId === null ? "Nhắn thư ký" : `Nhắn về ${channel.title}`}
+              placeholder={
+                channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : `Nhắn về ${channel.title}`
+              }
               disabled={status !== "online"}
               onSend={(text) =>
                 connection === null
                   ? Promise.reject(new Error("Chưa kết nối"))
                   : connection.send(
-                      channel.projectId === null ? text : `${channelPrefix(channel.title)}${text}`,
+                      channel.id === MAIN_CHANNEL_ID
+                        ? text
+                        : `${channelPrefix(channel.title)}${text}`,
                       busy,
                     )
               }
@@ -308,14 +361,13 @@ export function App() {
           <b>openduet</b>
         </div>
         {channels.map((item) => {
-          const key = item.projectId ?? MAIN_CHANNEL_KEY;
           return (
             <button
-              key={key}
+              key={item.id}
               type="button"
-              className={`channel${item.projectId === null ? "" : " child"}${key === channel.projectId || (key === MAIN_CHANNEL_KEY && channel.projectId === null) ? " on" : ""}`}
+              className={`channel${item.id === MAIN_CHANNEL_ID ? "" : " child"}${item.id === channel.id ? " on" : ""}`}
               onClick={() => {
-                setChannelKey(key);
+                setChannelKey(item.id);
                 setDrawer(false);
                 goTab("chat");
               }}
@@ -329,11 +381,21 @@ export function App() {
             </button>
           );
         })}
-        {channels.length === 1 ? (
-          <p className="drawer-hint">
-            Mỗi dự án có phiên phụ sẽ thành một kênh ở đây. Nhắn thư ký để giao việc đầu tiên.
-          </p>
-        ) : null}
+        <button
+          type="button"
+          className="channel child new-channel"
+          onClick={() => {
+            setDrawer(false);
+            setOpenTask(null);
+            setSessionsOpen(false);
+            setChannelSheet("new");
+          }}
+        >
+          <span className="tile">
+            <Icon name="plus" />
+          </span>
+          <span className="grow">Kênh mới</span>
+        </button>
       </nav>
     </div>
   );
@@ -344,7 +406,7 @@ const toneOf = (key: string) =>
   CHANNEL_TONES[[...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % CHANNEL_TONES.length];
 
 function ChannelIcon(props: { readonly channel: Channel }) {
-  if (props.channel.projectId === null) {
+  if (props.channel.id === MAIN_CHANNEL_ID) {
     return (
       <span className="tile big tone-clay">
         <Icon name="layers" />
@@ -352,8 +414,8 @@ function ChannelIcon(props: { readonly channel: Channel }) {
     );
   }
   return (
-    <span className={`tile tone-${toneOf(props.channel.projectId)}`}>
-      <Icon name="folder" size={18} />
+    <span className={`tile tone-${toneOf(props.channel.id)}`}>
+      <Icon name={props.channel.projectId === null ? "hash" : "folder"} size={18} />
     </span>
   );
 }
@@ -408,21 +470,17 @@ function ChatView(props: {
   readonly status: ConnectionStatus;
   readonly busy: boolean;
   readonly onMenu: () => void;
+  readonly onChannelInfo: () => void;
   readonly onOpenTask: (threadId: string) => void;
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
 }) {
   const { channel, tasks } = props;
+  const isMain = channel.id === MAIN_CHANNEL_ID;
+  const ownsTask = (task: DuetTask) =>
+    isMain || (channel.projectId !== null && task.projectId === channel.projectId);
   const items = buildTimeline(props.messages, tasks, channel);
-  const waiting = tasks.filter(
-    (task) =>
-      task.approval !== null &&
-      (channel.projectId === null || task.projectId === channel.projectId),
-  );
-  const running = tasks.filter(
-    (task) =>
-      task.status === "running" &&
-      (channel.projectId === null || task.projectId === channel.projectId),
-  );
+  const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
+  const running = tasks.filter((task) => task.status === "running" && ownsTask(task));
   const [farFromEnd, setFarFromEnd] = useState(false);
   const stickRef = useRef(true);
 
@@ -436,7 +494,7 @@ function ChatView(props: {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const contentKey = `${channel.projectId}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
+  const contentKey = `${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
   // Follows new content to the end of the feed unless the user scrolled up to read.
   useEffect(() => {
     if (contentKey !== "" && stickRef.current) {
@@ -455,7 +513,12 @@ function ChatView(props: {
   return (
     <>
       <TopBar onMenu={props.onMenu}>
-        <div className="pill">
+        <button
+          type="button"
+          className="pill"
+          onClick={isMain ? undefined : props.onChannelInfo}
+          aria-label={isMain ? undefined : `Thông tin kênh ${channel.title}`}
+        >
           <ChannelIcon channel={channel} />
           <span className="grow">
             <b>{channel.title}</b>
@@ -468,19 +531,21 @@ function ChatView(props: {
                   ? `${channel.attention} mục cần bạn xử lý`
                   : props.busy
                     ? "Thư ký đang làm việc…"
-                    : channel.projectId === null
+                    : isMain
                       ? "Thư ký của bạn"
-                      : "Kênh dự án"}
+                      : channel.projectId === null
+                        ? "Kênh chủ đề"
+                        : "Kênh dự án"}
             </small>
           </span>
-        </div>
+        </button>
       </TopBar>
       <main className="feed">
         {items.length === 0 && props.status === "online" ? (
           <p className="empty">
-            {channel.projectId === null
+            {isMain
               ? "Nhắn việc cần làm, ví dụ: “sửa lỗi đăng nhập trong repo shop-api”."
-              : `Chưa có gì trong kênh ${channel.title}.`}
+              : `Kênh ${channel.title} còn trống. Nhắn ở đây, thư ký sẽ biết bạn đang nói về ${channel.title}.`}
           </p>
         ) : null}
         {items.map((item) => {
@@ -1097,6 +1162,140 @@ function SessionSheet(props: {
               : props.connection.send(text, live, task.threadId)
           }
         />
+      </div>
+    </section>
+  );
+}
+
+function NewChannelSheet(props: {
+  readonly stored: ChannelState;
+  readonly channels: ReadonlyArray<Channel>;
+  readonly onClose: () => void;
+  readonly onCreate: (
+    input: { readonly projectId: string } | { readonly title: string },
+  ) => Promise<void>;
+}) {
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const taken = new Set(props.channels.map((channel) => channel.projectId));
+  const projects = props.stored.projects.filter((project) => !taken.has(project.id));
+  const create = (input: { readonly projectId: string } | { readonly title: string }) => {
+    setBusy(true);
+    setError(null);
+    props.onCreate(input).catch((cause: unknown) => {
+      setBusy(false);
+      setError(cause instanceof Error ? cause.message : "Không tạo được kênh");
+    });
+  };
+  return (
+    <section className="sheet" aria-label="Kênh mới">
+      <div className="grab" />
+      <header className="sheet-head">
+        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+        <b>Kênh mới</b>
+        <span className="icon-btn" />
+      </header>
+      <h2>Chủ đề</h2>
+      <form
+        className="list field"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (title.trim() !== "") create({ title });
+        }}
+      >
+        <span className="tile tone-violet">
+          <Icon name="hash" size={18} />
+        </span>
+        <input
+          value={title}
+          placeholder="Ví dụ: ra mắt bản 0.3"
+          maxLength={60}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+        <button type="submit" className="btn small primary" disabled={busy || title.trim() === ""}>
+          Tạo
+        </button>
+      </form>
+      <p className="note sheet-note">
+        Kênh chủ đề gom các tin bạn nhắn trong đó, để thư ký biết bạn đang nói về việc gì.
+      </p>
+      {error ? <p className="note error sheet-note">{error}</p> : null}
+      <h2>Dự án trên máy</h2>
+      <div className="list">
+        {projects.length === 0 ? <p className="row muted">Mọi dự án đã có kênh.</p> : null}
+        {projects.map((project) => (
+          <button
+            key={project.id}
+            type="button"
+            className="row"
+            disabled={busy}
+            onClick={() => create({ projectId: project.id })}
+          >
+            <span className={`tile tone-${toneOf(`project:${project.id}`)}`}>
+              <Icon name="folder" size={18} />
+            </span>
+            <span className="grow">
+              <b className="ellipsis">{project.title}</b>
+              <small>Thêm thành kênh</small>
+            </span>
+            <Icon name="plus" size={18} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ChannelInfoSheet(props: {
+  readonly channel: Channel;
+  readonly onClose: () => void;
+  readonly onRemove: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const { channel } = props;
+  return (
+    <section className="sheet" aria-label={channel.title}>
+      <div className="grab" />
+      <header className="sheet-head">
+        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+        <b>Kênh</b>
+        <span className="icon-btn" />
+      </header>
+      <div className="channel-card">
+        <ChannelIcon channel={channel} />
+        <b>{channel.title}</b>
+        <small>
+          {channel.projectId === null
+            ? "Kênh chủ đề"
+            : "Kênh dự án · báo cáo của các phiên phụ trong dự án này hiện ở đây"}
+        </small>
+      </div>
+      <div className="list">
+        <button
+          type="button"
+          className="row danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            props.onRemove().catch(() => setBusy(false));
+          }}
+        >
+          <span className="tile tone-rose">
+            <Icon name="trash" size={18} />
+          </span>
+          <span className="grow">
+            <b>Bỏ kênh này</b>
+            <small>
+              Tin nhắn vẫn còn trong Mọi thứ.
+              {channel.projectId === null ? "" : " Thêm lại được từ Kênh mới."}
+            </small>
+          </span>
+        </button>
       </div>
     </section>
   );
