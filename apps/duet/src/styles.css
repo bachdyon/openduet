@@ -1555,3 +1555,15 @@ code {
   font-weight: 600;
   color: var(--ink3);
 }
+
+.slink .ellipsis {
+  flex: 1;
+}
+.slink-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  font-size: 13px;
+  font-weight: 500;
+}

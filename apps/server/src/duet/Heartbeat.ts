@@ -57,6 +57,8 @@ const ACTIVE = new Set(["preparing", "queued", "starting", "running", "waiting"]
 
 export interface DuetTask {
   readonly threadId: ThreadId;
+  /** The secretary session that launched it. */
+  readonly parent: ThreadId;
   readonly title: string;
   readonly projectId: string;
   readonly projectTitle: string;
@@ -576,7 +578,7 @@ const make = Effect.gen(function* () {
       .toSorted(([, a], [, b]) => b.trackedAt - a.trackedAt)
       .slice(0, MAX_LISTED);
     const result: Array<DuetTask> = [];
-    for (const [threadId] of newest) {
+    for (const [threadId, entry] of newest) {
       const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
       if (shell === null || shell.archivedAt !== null || shell.deletedAt !== null) continue;
       const completedAt = shell.latestRunCompletedAt ?? null;
@@ -603,6 +605,7 @@ const make = Effect.gen(function* () {
       }
       result.push({
         threadId,
+        parent: entry.parent,
         title: shell.title,
         projectId: shell.projectId,
         projectTitle: yield* projectTitle(shell.projectId),

@@ -350,6 +350,7 @@ export function App() {
       {tab === "chat" ? (
         <ChatView
           channel={channel}
+          threadId={threadId}
           messages={messages}
           outgoing={outbox
             .filter(
@@ -727,6 +728,8 @@ const echoes = (messages: ReadonlyArray<MainMessage>, text: string) =>
 
 function ChatView(props: {
   readonly channel: Channel;
+  /** The channel's secretary session. */
+  readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly outgoing: ReadonlyArray<{ readonly id: string; readonly text: string }>;
   readonly tasks: ReadonlyArray<DuetTask>;
@@ -747,8 +750,12 @@ function ChatView(props: {
 }) {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
+  // A channel shows the sub-sessions its own secretary launched, and a project channel also the
+  // project's other ones.
   const ownsTask = (task: DuetTask) =>
-    isMain || (channel.projectId !== null && task.projectId === channel.projectId);
+    isMain ||
+    task.parent === props.threadId ||
+    (channel.projectId !== null && task.projectId === channel.projectId);
   const items = buildTimeline(props.messages, tasks);
   const waiting = tasks.filter((task) => task.approval !== null && ownsTask(task));
   const running = tasks.filter((task) => task.status === "running" && ownsTask(task));
@@ -1204,6 +1211,10 @@ function LaunchedCard(props: { readonly task: DuetTask; readonly onOpen: () => v
       <button type="button" className="slink" onClick={props.onOpen}>
         <ProviderMark provider={task.provider} variant="inline" />
         <span className="ellipsis">{task.title}</span>
+        <span className={`slink-state tone-text-${taskTone(task)}`}>
+          {task.status === "running" ? <Spark /> : null}
+          {taskLabel(task)}
+        </span>
         <Icon name="chevron" size={15} />
       </button>
       {preview !== null ? (

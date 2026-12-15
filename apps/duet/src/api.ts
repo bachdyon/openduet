@@ -3,6 +3,8 @@
 
 export interface DuetTask {
   readonly threadId: string;
+  /** The secretary session that launched it. */
+  readonly parent: string;
   readonly title: string;
   readonly projectId: string;
   readonly projectTitle: string;
