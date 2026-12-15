@@ -71,8 +71,12 @@ export function buildTimeline(
   tasks: ReadonlyArray<DuetTask>,
 ): ReadonlyArray<TimelineItem> {
   const byId = new Map(tasks.map((task) => [task.threadId, task]));
+  // A launch, or more work sent to a session already running or done, shows its card in the reply.
   const launchedAt = tasks
-    .map((task) => ({ task, at: Date.parse(task.createdAt) }))
+    .flatMap((task) => [
+      { task, at: Date.parse(task.createdAt) },
+      ...(task.followUps ?? []).map((at) => ({ task, at: Date.parse(at) })),
+    ])
     .toSorted((a, b) => a.at - b.at);
 
   // First pass over the whole conversation: who each reply is about, and what it launched.
@@ -117,7 +121,7 @@ export function buildTimeline(
     }
     // A reply shows, with the sessions it launched, once it has text.
     if (message.text.trim() === "") continue;
-    const launched = pendingLaunches.splice(0);
+    const launched = [...new Set(pendingLaunches.splice(0))];
     // A report that lands while the user waits is often answered after them: the reply that
     // launches the user's work answers the user, and the report is the next one.
     const answersUser = userWaiting && launched.length > 0;

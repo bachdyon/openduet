@@ -13,6 +13,8 @@ export interface DuetTask {
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
   readonly startedAt: string | null;
+  /** When the secretary sent it more work after launching it. */
+  readonly followUps?: ReadonlyArray<string>;
   readonly completedAt: string | null;
   readonly approval: {
     readonly requestId: string;

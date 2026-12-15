@@ -68,6 +68,8 @@ export interface DuetTask {
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
   readonly startedAt: string | null;
+  /** When the secretary sent this session more work after launching it. */
+  readonly followUps: ReadonlyArray<string>;
   readonly completedAt: string | null;
   readonly approval: {
     readonly requestId: RuntimeRequestId;
@@ -118,6 +120,7 @@ const TrackedJson = Schema.Array(
     trackedAt: Schema.Number,
     // Absent in files written before channels had their own sessions: the main session.
     parent: Schema.optionalKey(Schema.String),
+    followUps: Schema.optionalKey(Schema.Array(Schema.Number)),
   }),
 );
 
@@ -127,9 +130,16 @@ interface Tracked {
   readonly trackedAt: number;
   /** The secretary session that launched it, which its questions and reports go back to. */
   readonly parent: ThreadId;
+  /** Times the secretary sent it more work; the last one not yet reported back is pending. */
+  followUps: Array<number>;
+  followUpPending: boolean;
   lastActivityAt: number;
   stuckNotified: boolean;
 }
+
+/** A message the launch itself carries can update for a while; later ones are new work. */
+const FOLLOW_UP_AFTER_MS = 10_000;
+const MAX_FOLLOW_UPS = 20;
 
 const isApproval = (request: OrchestrationV2RuntimeRequest) =>
   request.kind !== "user_input" &&
@@ -184,6 +194,8 @@ const make = Effect.gen(function* () {
       {
         trackedAt: entry.trackedAt,
         parent: ThreadId.make(entry.parent ?? "openduet-main"),
+        followUps: [...(entry.followUps ?? [])],
+        followUpPending: false,
         lastActivityAt: startedAt,
         stuckNotified: false,
       },
@@ -195,6 +207,7 @@ const make = Effect.gen(function* () {
         threadId,
         trackedAt: entry.trackedAt,
         parent: entry.parent,
+        followUps: entry.followUps,
       })),
     ),
   ).pipe(
@@ -457,6 +470,33 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const reportFollowUp = Effect.fn("DuetHeartbeat.reportFollowUp")(function* (
+    threadId: ThreadId,
+    parent: ThreadId,
+    run: OrchestrationV2Run,
+    _scope: Scope.Scope,
+  ) {
+    const title = yield* titleOf(threadId);
+    const outcome = run.status === "completed" ? "đã xong" : "gặp lỗi";
+    const id = `openduet:follow-up-done:${run.id}`;
+    yield* engine.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(id),
+      threadId: parent,
+      messageId: MessageId.make(id),
+      text: `Phiên phụ "${title}" ${outcome} phần việc bạn giao thêm (threadId ${threadId}). Đọc kết quả bằng t3_thread_read rồi báo người dùng theo mục "Khi phiên phụ xong".`,
+      notification: {
+        source: { kind: "system" },
+        outcome: "updated",
+        summary: "Follow-up finished",
+      },
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+  });
+
   const handle = Effect.fn("DuetHeartbeat.handle")(function* (
     event: OrchestrationV2DomainEvent,
     scope: Scope.Scope,
@@ -473,6 +513,8 @@ const make = Effect.gen(function* () {
       tracked.set(event.threadId, {
         trackedAt: now,
         parent: event.payload.senderThreadId,
+        followUps: [],
+        followUpPending: false,
         lastActivityAt: now,
         stuckNotified: false,
       });
@@ -494,7 +536,33 @@ const make = Effect.gen(function* () {
     if (task === undefined) return;
     task.lastActivityAt = now;
     task.stuckNotified = false;
-    if (event.type === "run.updated") yield* recover(event.threadId, event.payload, scope);
+    // The secretary sending a launched session more work: T3 only reports the launch back, so the
+    // follow-up's end is reported here.
+    if (
+      event.type === "message.updated" &&
+      event.payload.senderThreadId === task.parent &&
+      event.payload.role === "user"
+    ) {
+      const at = DateTime.toEpochMillis(event.payload.createdAt);
+      if (at - task.trackedAt > FOLLOW_UP_AFTER_MS && !task.followUps.includes(at)) {
+        task.followUps = [...task.followUps, at].slice(-MAX_FOLLOW_UPS);
+        task.followUpPending = true;
+        yield* saveTracked;
+      }
+    }
+    if (event.type === "run.updated") {
+      yield* recover(event.threadId, event.payload, scope);
+      const lastFollowUp = task.followUps.at(-1) ?? 0;
+      if (
+        task.followUpPending &&
+        (event.payload.status === "completed" || event.payload.status === "failed")
+      ) {
+        // An earlier run ending (the follow-up queued behind it) leaves the follow-up pending.
+        if (DateTime.toEpochMillis(event.payload.requestedAt) + 2000 < lastFollowUp) return;
+        task.followUpPending = false;
+        yield* reportFollowUp(event.threadId, task.parent, event.payload, scope);
+      }
+    }
     if (event.type === "runtime-request.updated" && event.payload.status === "pending") {
       yield* onSubSessionRequest(event.threadId, task.parent, event.payload, scope);
     }
@@ -626,6 +694,7 @@ const make = Effect.gen(function* () {
         stuck: active && isStuck(threadId),
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
+        followUps: entry.followUps.map((at) => DateTime.formatIso(DateTime.makeUnsafe(at))),
         completedAt: completedAt === null ? null : DateTime.formatIso(completedAt),
         approval,
       });

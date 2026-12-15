@@ -413,7 +413,6 @@ export function App() {
             )
             .map((item) => ({ id: item.id, text: item.text }))}
           tasks={tasks}
-          reported={reported}
           questions={questions}
           connection={connection}
           status={status}
@@ -789,7 +788,6 @@ function ChatView(props: {
   readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly outgoing: ReadonlyArray<{ readonly id: string; readonly text: string }>;
-  readonly reported: ReadonlySet<string>;
   readonly tasks: ReadonlyArray<DuetTask>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
   readonly connection: DuetConnection | null;
@@ -870,13 +868,18 @@ function ChatView(props: {
   }, [contentKey]);
 
   // A reply opens with its sub-session's line unless the reply before it was about the same one.
-  // Where each session's report sits, so its launch card can lead down to it.
+  // Where the report on each launch card's work sits: the first one after the card. A session
+  // sent more work gets a card per send, each leading to its own report.
   const reportAt = new Map<string, string>();
+  const openCards = new Map<string, string>();
   for (const item of items) {
     if (item.kind !== "assistant") continue;
     for (const report of item.reports) {
-      if (!reportAt.has(report.task.threadId)) reportAt.set(report.task.threadId, item.id);
+      const card = openCards.get(report.task.threadId);
+      if (card !== undefined) reportAt.set(card, item.id);
+      openCards.delete(report.task.threadId);
     }
+    for (const task of item.launched) openCards.set(task.threadId, `${item.id}:${task.threadId}`);
   }
   const headers = new Set<string>();
   let lastTask: string | null = null;
@@ -970,8 +973,7 @@ function ChatView(props: {
                   <LaunchedCard
                     key={launched.threadId}
                     task={launched}
-                    reported={props.reported.has(launched.threadId)}
-                    reportId={reportAt.get(launched.threadId)}
+                    reportId={reportAt.get(`${item.id}:${launched.threadId}`)}
                     onOpen={() => props.onOpenTask(launched.threadId)}
                   />
                 ))}
@@ -1304,7 +1306,7 @@ function Composer(props: {
 // it all, so the card shrinks to a link down to it.
 function LaunchedCard(props: {
   readonly task: DuetTask;
-  readonly reported: boolean;
+  /** The report on this card's work, once the secretary has written it. */
   readonly reportId: string | undefined;
   readonly onOpen: () => void;
 }) {
@@ -1313,7 +1315,7 @@ function LaunchedCard(props: {
     null,
   );
   const key = `${task.threadId}:${task.completedAt ?? ""}`;
-  const done = task.status === "done" && !props.reported;
+  const done = task.status === "done" && props.reportId === undefined;
   useEffect(() => {
     if (!done) return;
     let stopped = false;
@@ -1326,9 +1328,8 @@ function LaunchedCard(props: {
     };
   }, [done, key, task.threadId]);
   const preview = result !== null && result.key === key ? result.text : null;
-  if (props.reported && task.status !== "running") {
-    const reportId = props.reportId;
-    if (reportId === undefined) return null;
+  const reportId = props.reportId;
+  if (reportId !== undefined && task.status !== "running") {
     return (
       <div className="slink-card">
         <button
