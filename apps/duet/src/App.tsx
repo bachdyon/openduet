@@ -557,7 +557,18 @@ function ChatView(props: {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const contentKey = `${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
+  const lastUser = props.messages.findLast(
+    (message) => message.role === "user" && message.authored,
+  );
+  const lastReply = props.messages.findLast((message) => message.role === "assistant");
+  // Covers the gap between sending and the run starting, without waiting forever on a lost message.
+  const replying =
+    props.status === "online" &&
+    (props.busy ||
+      (lastUser !== undefined &&
+        (lastReply === undefined || lastReply.at < lastUser.at) &&
+        isRecent(lastUser.at, 120_000)));
+  const contentKey = `${replying}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
   // Follows new content to the end of the feed unless the user scrolled up to read.
   useEffect(() => {
     if (contentKey !== "" && stickRef.current) {
@@ -649,6 +660,11 @@ function ChatView(props: {
             </div>
           );
         })}
+        {replying ? (
+          <div className="ai typing" role="status" aria-label="Thư ký đang trả lời">
+            <TypingDots />
+          </div>
+        ) : null}
         {running.map((task) => (
           <button
             key={task.threadId}
@@ -656,7 +672,7 @@ function ChatView(props: {
             className="running"
             onClick={() => props.onOpenTask(task.threadId)}
           >
-            <span className="spin" />
+            <TypingDots />
             <span className="grow ellipsis">{task.title}</span>
             <span className="muted">{task.stuck ? "có vẻ kẹt" : ago(task.startedAt)}</span>
           </button>
@@ -685,6 +701,28 @@ function ChatView(props: {
         </button>
       ) : null}
     </>
+  );
+}
+
+const isRecent = (at: number, within: number) =>
+  // oxlint-disable-next-line effecttsgo/global-date -- a display check computed in render, outside an Effect runtime
+  Date.now() - at < within;
+
+// Steps between three dots a few times a second instead of a running CSS animation, which would
+// repaint every frame.
+function TypingDots() {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
+    const timer = setInterval(() => setStep((current) => (current + 1) % 3), 420);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span className="dots" aria-hidden="true">
+      {[0, 1, 2].map((dot) => (
+        <span key={dot} className={dot === step ? "on" : ""} />
+      ))}
+    </span>
   );
 }
 
@@ -1315,11 +1353,7 @@ function SessionsSheet(props: {
                   onClick={() => props.onOpen(task.threadId)}
                 >
                   <span className="tile tone-sky">
-                    {task.status === "running" ? (
-                      <span className="spin" />
-                    ) : (
-                      <Icon name="code" size={18} />
-                    )}
+                    {task.status === "running" ? <TypingDots /> : <Icon name="code" size={18} />}
                     <ProviderMark provider={task.provider} variant="badge" />
                   </span>
                   <span className="grow">
@@ -1421,7 +1455,7 @@ function SessionSheet(props: {
       )}
       {task.status === "running" ? (
         <div className="running static">
-          <span className="spin" />
+          <TypingDots />
           <span className="grow">
             {task.stuck
               ? "Có vẻ kẹt, không có tiến triển"

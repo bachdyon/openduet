@@ -372,14 +372,6 @@ code {
   font-size: 14.5px;
   width: calc(100% - 32px);
 }
-.spin {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid var(--sky-bg);
-  border-top-color: var(--sky);
-  flex: none;
-}
 .ask {
   margin: 8px 16px;
   background: var(--card);
@@ -1333,4 +1325,26 @@ code {
 }
 .ai > :last-child {
   margin-bottom: 0;
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 18px;
+}
+.dots > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink3);
+  opacity: 0.35;
+}
+.dots > span.on {
+  opacity: 1;
+}
+.ai.typing {
+  width: fit-content;
+  padding: 14px 18px;
 }
