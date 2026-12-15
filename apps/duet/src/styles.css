@@ -1832,3 +1832,64 @@ button.link {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Holding a message opens our menu, not the phone's selection. */
+@media (hover: none) {
+  .ai,
+  .me {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+.hold-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgb(31 30 28 / 0.18);
+}
+.hold-menu {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 31;
+  width: min(280px, calc(100vw - 48px));
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: 0 12px 40px rgb(31 30 28 / 0.22);
+  padding: 6px;
+  animation: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hold-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  text-align: left;
+}
+.hold-menu button:active {
+  background: #ece9e3;
+}
+.select-sheet {
+  z-index: 32;
+  padding-bottom: 40px;
+}
+.select-text {
+  margin: 8px 22px;
+  padding: 18px 20px;
+  background: var(--card);
+  border-radius: 20px;
+  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-user-select: text;
+  user-select: text;
+}

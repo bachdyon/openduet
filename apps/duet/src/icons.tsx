@@ -1,10 +1,13 @@
-// Line icons (Lucide-style paths, 24px grid) and provider marks copied from apps/web Icons.tsx.
+// Line icons (rounded Lucide-style paths, 24px grid) and provider marks copied from apps/web Icons.tsx.
 import type { ReactNode } from "react";
 
 const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h10",
-  chat: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z",
-  tasks: "m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8",
+  chat: "M7.5 4h9A3.5 3.5 0 0 1 20 7.5v6a3.5 3.5 0 0 1-3.5 3.5H12l-3.2 2.5a.8.8 0 0 1-1.3-.63V17A3.5 3.5 0 0 1 4 13.5v-6A3.5 3.5 0 0 1 7.5 4ZM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01",
+  tasks:
+    "m3.5 6.5 1.75 1.75L8.5 5M3.5 12.5l1.75 1.75L8.5 11M3.5 18.5l1.75 1.75L8.5 17M12.5 6.5h8M12.5 12.5h8M12.5 18.5h8",
+  copy: "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2",
+  select: "M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6M12 4v16",
   sessions:
     "M10 8h9.5A2.5 2.5 0 0 1 22 10.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 8 19.5v-9A2.5 2.5 0 0 1 10.5 8M4 16c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h9c1.1 0 2 .9 2 2",
   laptop:
@@ -40,7 +43,12 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon(props: { readonly name: IconName; readonly size?: number }) {
+export function Icon(props: {
+  readonly name: IconName;
+  readonly size?: number;
+  /** Heavier strokes, for the selected tab. */
+  readonly strong?: boolean;
+}) {
   const size = props.size ?? 22;
   return (
     <svg
@@ -50,7 +58,7 @@ export function Icon(props: { readonly name: IconName; readonly size?: number })
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.7}
+      strokeWidth={props.strong === true ? 2.4 : 2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
