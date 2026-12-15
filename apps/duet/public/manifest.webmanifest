@@ -4,7 +4,7 @@
   "start_url": "/duet/",
   "scope": "/duet/",
   "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111",
+  "background_color": "#F4F2EE",
+  "theme_color": "#F4F2EE",
   "icons": [{ "src": "/duet/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

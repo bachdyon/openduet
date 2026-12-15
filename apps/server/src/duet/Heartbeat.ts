@@ -3,6 +3,7 @@
 import {
   CommandId,
   MessageId,
+  type ProjectId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2RuntimeRequest,
@@ -15,6 +16,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -24,6 +26,8 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
 import { DUET_MAIN_THREAD_ID } from "./Conductor.ts";
@@ -31,7 +35,7 @@ import { DuetPush, type PushMessage } from "./Push.ts";
 
 const STUCK_AFTER = Duration.minutes(10);
 const BATCH_WINDOW = Duration.seconds(3);
-const SHOW_FINISHED_FOR = Duration.hours(24);
+const MAX_LISTED = 40;
 const QUIET_FROM_HOUR = 22;
 const QUIET_UNTIL_HOUR = 7;
 
@@ -40,6 +44,11 @@ const ACTIVE = new Set(["preparing", "queued", "starting", "running", "waiting"]
 export interface DuetTask {
   readonly threadId: ThreadId;
   readonly title: string;
+  readonly projectId: string;
+  readonly projectTitle: string;
+  /** Provider driver kind, such as `claudeAgent` or `codex`; clients pick the logo from it. */
+  readonly provider: string;
+  readonly createdAt: string;
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
   readonly startedAt: string | null;
@@ -51,11 +60,24 @@ export interface DuetTask {
   } | null;
 }
 
+export interface DuetTaskMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly fromAgent: boolean;
+  readonly text: string;
+  readonly createdAt: string;
+  readonly streaming: boolean;
+}
+
 export class DuetHeartbeat extends Context.Service<
   DuetHeartbeat,
   {
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
     readonly listTasks: Effect.Effect<ReadonlyArray<DuetTask>>;
+    /** A tracked sub-session's conversation; `null` for any other thread. */
+    readonly taskMessages: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<DuetTaskMessage> | null>;
   }
 >()("t3/duet/Heartbeat/DuetHeartbeat") {}
 
@@ -104,6 +126,8 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const push = yield* DuetPush;
+  const projects = yield* ProjectService.ProjectService;
+  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -316,20 +340,26 @@ const make = Effect.gen(function* () {
   const isStuck = (threadId: ThreadId) => tracked.get(threadId)?.stuckNotified === true;
 
   const listTasks = Effect.gen(function* () {
-    const now = yield* nowMillis;
+    const providers = yield* providerRegistry.getProviders;
+    const driverOf = new Map(providers.map((provider) => [provider.instanceId, provider.driver]));
+    const projectTitles = new Map<string, string>();
+    const projectTitle = Effect.fn("DuetHeartbeat.projectTitle")(function* (projectId: ProjectId) {
+      const known = projectTitles.get(projectId);
+      if (known !== undefined) return known;
+      const shell = yield* projects.getShell(projectId).pipe(Effect.orElseSucceed(Option.none));
+      const title = Option.isSome(shell) ? shell.value.title : "dự án";
+      projectTitles.set(projectId, title);
+      return title;
+    });
+    const newest = [...tracked]
+      .toSorted(([, a], [, b]) => b.trackedAt - a.trackedAt)
+      .slice(0, MAX_LISTED);
     const result: Array<DuetTask> = [];
-    for (const [threadId] of tracked) {
+    for (const [threadId] of newest) {
       const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
-      if (shell === null) continue;
+      if (shell === null || shell.archivedAt !== null || shell.deletedAt !== null) continue;
       const completedAt = shell.latestRunCompletedAt ?? null;
       const active = ACTIVE.has(shell.status);
-      if (
-        !active &&
-        completedAt !== null &&
-        now - DateTime.toEpochMillis(completedAt) > Duration.toMillis(SHOW_FINISHED_FOR)
-      ) {
-        continue;
-      }
       let approval: DuetTask["approval"] = null;
       const pending = shell.pendingRuntimeRequest;
       if (
@@ -353,6 +383,10 @@ const make = Effect.gen(function* () {
       result.push({
         threadId,
         title: shell.title,
+        projectId: shell.projectId,
+        projectTitle: yield* projectTitle(shell.projectId),
+        provider: driverOf.get(shell.providerInstanceId) ?? shell.providerInstanceId,
+        createdAt: DateTime.formatIso(shell.createdAt),
         status:
           shell.status === "waiting" || pending !== null
             ? "waiting"
@@ -372,10 +406,30 @@ const make = Effect.gen(function* () {
         approval,
       });
     }
-    return result.toReversed();
+    return result;
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("listing openduet tasks failed", { cause }).pipe(Effect.as([])),
+    ),
+  );
+
+  const taskMessages = Effect.fn("DuetHeartbeat.taskMessages")(
+    function* (threadId: ThreadId) {
+      if (!tracked.has(threadId)) return null;
+      const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
+      return messages
+        .filter((message) => message.role !== "system" && message.text.trim() !== "")
+        .map((message): DuetTaskMessage => ({
+          id: message.id,
+          role: message.role === "assistant" ? "assistant" : "user",
+          fromAgent: message.createdBy !== "user",
+          text: message.text,
+          createdAt: DateTime.formatIso(message.createdAt),
+          streaming: message.streaming,
+        }));
+    },
+    Effect.catchCause((cause) =>
+      Effect.logWarning("reading openduet task failed", { cause }).pipe(Effect.as(null)),
     ),
   );
 
@@ -404,7 +458,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return { start, listTasks } satisfies DuetHeartbeat["Service"];
+  return { start, listTasks, taskMessages } satisfies DuetHeartbeat["Service"];
 });
 
 export const layer = Layer.effect(DuetHeartbeat, make);

@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { DuetHeartbeat } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
@@ -88,4 +90,50 @@ const tasksRoute = HttpRouter.add(
   ),
 );
 
-export const routes = Layer.mergeAll(pushKeyRoute, subscribeRoute, unsubscribeRoute, tasksRoute);
+const notFound = () => HttpServerResponse.text("Not Found", { status: 404 });
+
+const taskMessagesRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/task-messages",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const threadId = new URL(request.url, "http://duet.invalid").searchParams.get("threadId");
+      if (threadId === null || threadId === "") return notFound();
+      const heartbeat = yield* DuetHeartbeat;
+      const messages = yield* heartbeat.taskMessages(ThreadId.make(threadId));
+      return messages === null ? notFound() : HttpServerResponse.jsonUnsafe({ messages });
+    }),
+  ),
+);
+
+const machineRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/machine",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const registry = yield* ProviderRegistry.ProviderRegistry;
+      const providers = yield* registry.getProviders;
+      return HttpServerResponse.jsonUnsafe({
+        providers: providers
+          .filter((provider) => provider.enabled)
+          .map((provider) => ({
+            driver: provider.driver,
+            name: provider.displayName ?? provider.driver,
+            status: provider.status,
+          })),
+      });
+    }),
+  ),
+);
+
+export const routes = Layer.mergeAll(
+  pushKeyRoute,
+  subscribeRoute,
+  unsubscribeRoute,
+  tasksRoute,
+  taskMessagesRoute,
+  machineRoute,
+);

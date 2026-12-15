@@ -4,6 +4,10 @@
 export interface DuetTask {
   readonly threadId: string;
   readonly title: string;
+  readonly projectId: string;
+  readonly projectTitle: string;
+  readonly provider: string;
+  readonly createdAt: string;
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
   readonly startedAt: string | null;
@@ -20,6 +24,39 @@ export async function fetchTasks(): Promise<ReadonlyArray<DuetTask>> {
   if (!response.ok) return [];
   const body = (await response.json()) as { tasks?: ReadonlyArray<DuetTask> };
   return body.tasks ?? [];
+}
+
+export interface DuetTaskMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly fromAgent: boolean;
+  readonly text: string;
+  readonly createdAt: string;
+  readonly streaming: boolean;
+}
+
+export async function fetchTaskMessages(
+  threadId: string,
+): Promise<ReadonlyArray<DuetTaskMessage> | null> {
+  const response = await fetch(`/api/duet/task-messages?threadId=${encodeURIComponent(threadId)}`, {
+    credentials: "same-origin",
+  });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { messages?: ReadonlyArray<DuetTaskMessage> };
+  return body.messages ?? null;
+}
+
+export interface DuetProvider {
+  readonly driver: string;
+  readonly name: string;
+  readonly status: "ready" | "warning" | "error" | "disabled";
+}
+
+export async function fetchProviders(): Promise<ReadonlyArray<DuetProvider>> {
+  const response = await fetch("/api/duet/machine", { credentials: "same-origin" });
+  if (!response.ok) return [];
+  const body = (await response.json()) as { providers?: ReadonlyArray<DuetProvider> };
+  return body.providers ?? [];
 }
 
 export type PushState = "unsupported" | "off" | "on" | "denied";

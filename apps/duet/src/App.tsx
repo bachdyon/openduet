@@ -4,8 +4,19 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  currentPushState,
+  type DuetProvider,
+  type DuetTask,
+  type DuetTaskMessage,
+  enablePush,
+  fetchProviders,
+  fetchTaskMessages,
+  fetchTasks,
+  type PushState,
+} from "./api.ts";
 import {
   type ConnectionStatus,
   connect,
@@ -13,40 +24,60 @@ import {
   isSignedIn,
   redeemPairingToken,
 } from "./connection.ts";
-import { currentPushState, type DuetTask, enablePush, fetchTasks, type PushState } from "./api.ts";
+import { Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
+import { RichText } from "./RichText.tsx";
+import {
+  buildChannels,
+  buildTimeline,
+  type Channel,
+  channelPrefix,
+  type MainMessage,
+  taskLabel,
+  taskTone,
+} from "./timeline.ts";
 
 const ACTIVE_RUN = new Set(["preparing", "queued", "starting", "running", "waiting"]);
+const MAIN_CHANNEL_KEY = "main";
 
-const STATUS_LABEL: Record<ConnectionStatus, string> = {
-  connecting: "Đang kết nối…",
-  online: "Đã kết nối",
-  offline: "Mất kết nối, đang thử lại…",
-  "signed-out": "Chưa đăng nhập",
+type Tab = "chat" | "todo" | "machine";
+
+const clock = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const ago = (iso: string | null) => {
+  if (iso === null) return "";
+  // oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return "vừa xong";
+  if (minutes < 60) return `${minutes} phút`;
+  if (minutes < 24 * 60) return `lúc ${clock.format(Date.parse(iso))}`;
+  return `${Math.round(minutes / (24 * 60))} ngày trước`;
 };
 
-// Links point at T3 threads the phone cannot open; show their label only.
-const readable = (text: string) => text.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1");
-
-// The server's wake-up note is written for the agent; the user only needs the outcome.
-const subSessionNote = (text: string) => {
-  const status = /ended: (\w+)/.exec(text)?.[1];
-  if (status === "completed") return "Phiên phụ đã xong, thư ký đang kiểm tra";
-  if (text.startsWith("Phiên phụ")) return "Phiên phụ đang hỏi, thư ký đang xem";
-  if (status === undefined) return "Cập nhật từ phiên phụ";
-  return `Phiên phụ dừng (${status}), thư ký đang xem`;
+// Remembers which finished sub-sessions the user has opened, to mark the rest as new.
+const SEEN_KEY = "openduet.seen";
+const loadSeen = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
 };
-
-const scrollIntoView = (node: HTMLDivElement | null) => node?.scrollIntoView({ block: "end" });
+const isUnread = (task: DuetTask, seen: Record<string, string>) =>
+  task.completedAt !== null && (seen[task.threadId] ?? "") < task.completedAt;
 
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out">("checking");
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [projection, setProjection] = useState<OrchestrationV2ThreadProjection | null>(null);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<DuetConnection | null>(null);
   const [tasks, setTasks] = useState<ReadonlyArray<DuetTask>>([]);
   const [push, setPush] = useState<PushState>("unsupported");
+  const [tab, setTab] = useState<Tab>("chat");
+  const [channelKey, setChannelKey] = useState(MAIN_CHANNEL_KEY);
+  const [drawer, setDrawer] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [seen, setSeen] = useState(loadSeen);
+  const [draft, setDraft] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -67,18 +98,8 @@ export function App() {
     };
   }, []);
 
-  const messages = useMemo(
-    () =>
-      (projection?.messages ?? [])
-        .filter((message) => message.role !== "system")
-        .toSorted(
-          (a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt),
-        ),
-    [projection],
-  );
-  const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
-  const pending = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
   const signedIn = auth === "in";
+  const refreshTasks = () => fetchTasks().then(setTasks);
 
   // Polls the sub-session list while the app is on screen, and at once when it comes back.
   useEffect(() => {
@@ -92,7 +113,7 @@ export function App() {
     };
     load();
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
-    const timer = setInterval(load, 15_000);
+    const timer = setInterval(load, 10_000);
     document.addEventListener("visibilitychange", load);
     return () => {
       stopped = true;
@@ -101,21 +122,57 @@ export function App() {
     };
   }, [signedIn]);
 
-  const send = () => {
-    const text = draft.trim();
-    if (text === "" || connection === null) return;
-    setDraft("");
-    setError(null);
-    connection.send(text, busy).catch((cause: unknown) => {
-      setDraft(text);
-      setError(cause instanceof Error ? cause.message : "Không gửi được tin");
-    });
+  const messages = useMemo<ReadonlyArray<MainMessage>>(
+    () =>
+      (projection?.messages ?? [])
+        .filter((message) => message.role !== "system" && message.text.trim() !== "")
+        .map((message) => ({
+          id: message.id,
+          role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+          authored: message.createdBy === "user",
+          text: message.text,
+          at: DateTime.toEpochMillis(message.createdAt),
+        }))
+        .toSorted((a, b) => a.at - b.at),
+    [projection],
+  );
+  const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
+  const questions = projection === null ? [] : derivePendingThreadRequests(projection).userInputs;
+  const channels = buildChannels(tasks, questions.length);
+  const channel =
+    channels.find((candidate) => (candidate.projectId ?? MAIN_CHANNEL_KEY) === channelKey) ??
+    channels[0]!;
+  const approvals = tasks.filter((task) => task.approval !== null);
+  const unread = tasks.filter((task) => isUnread(task, seen)).length;
+  const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
+
+  const openSession = (threadId: string) => {
+    const opened = tasks.find((t) => t.threadId === threadId);
+    if (opened?.completedAt) {
+      const next = { ...seen, [threadId]: opened.completedAt };
+      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      setSeen(next);
+    }
+    setOpenTask(threadId);
+  };
+  const decide = (target: DuetTask, approve: boolean) => {
+    if (connection === null || target.approval === null) return Promise.resolve();
+    return connection
+      .decide(target.threadId, target.approval.requestId, approve)
+      .then(refreshTasks);
+  };
+  const goTab = (next: Tab) => {
+    setOpenTask(null);
+    setSessionsOpen(false);
+    setTab(next);
+    window.scrollTo({ top: 0 });
   };
 
   if (auth === "checking") return <main className="center">Đang mở…</main>;
   if (auth === "out") {
     return (
       <main className="center">
+        <Logo />
         <h1>openduet</h1>
         <p>
           Thiết bị này chưa được ghép. Mở link ghép cặp mà máy tính in ra (có dạng …/duet/#token=…).
@@ -124,85 +181,434 @@ export function App() {
     );
   }
 
+  const sheetOpen = sessionsOpen || task !== null;
   return (
-    <main className="app">
-      <header>
-        <strong>openduet</strong>
-        <span className={`status ${status}`}>{busy ? "Đang làm việc…" : STATUS_LABEL[status]}</span>
-      </header>
-      {push === "off" ? (
-        <button type="button" className="banner" onClick={() => void enablePush().then(setPush)}>
-          Bật thông báo để biết khi việc xong hoặc cần bạn duyệt
-        </button>
+    <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
+      {tab === "chat" ? (
+        <ChatView
+          channel={channel}
+          messages={messages}
+          tasks={tasks}
+          questions={questions}
+          connection={connection}
+          status={status}
+          busy={busy}
+          onMenu={() => setDrawer(true)}
+          onOpenTask={openSession}
+          onDecide={decide}
+        />
       ) : null}
-      {push === "denied" ? (
-        <p className="banner muted">Thông báo đang bị chặn. Mở cài đặt trình duyệt để bật lại.</p>
-      ) : null}
-      {tasks.length > 0 ? (
-        <section className="tasks">
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.threadId}
-              task={task}
-              onDecide={(approve) => {
-                if (connection === null || task.approval === null) return;
-                void connection
-                  .decide(task.threadId, task.approval.requestId, approve)
-                  .then(fetchTasks)
-                  .then(setTasks);
-              }}
-            />
-          ))}
-        </section>
-      ) : null}
-      <section className="log">
-        {messages.length === 0 && status === "online" ? (
-          <p className="hint">Nhắn việc cần làm, ví dụ: "sửa lỗi đăng nhập trong repo shop-api".</p>
-        ) : null}
-        {messages.map((message) => {
-          const fromSystem = message.role === "user" && message.createdBy !== "user";
-          const kind = message.role === "assistant" ? "them" : fromSystem ? "note" : "me";
-          return (
-            <article key={message.id} className={`bubble ${kind}`}>
-              {fromSystem ? (
-                <small>{subSessionNote(message.text)}</small>
-              ) : (
-                <p>{readable(message.text)}</p>
-              )}
-            </article>
-          );
-        })}
-        {pending.map((request) => (
-          <Question key={request.requestId} request={request} connection={connection} />
-        ))}
-        {/* Remounts when something is added, which scrolls it into view. */}
-        <div key={`${messages.length}:${pending.length}:${tasks.length}`} ref={scrollIntoView} />
-      </section>
-      {error ? <p className="error">{error}</p> : null}
-      <form
-        className="composer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          send();
-        }}
-      >
-        <textarea
-          value={draft}
-          rows={1}
-          placeholder="Nhắn cho thư ký…"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              send();
-            }
+      {tab === "todo" ? (
+        <TodoView
+          approvals={approvals}
+          questions={questions}
+          tasks={tasks}
+          onMenu={() => setDrawer(true)}
+          onOpenTask={openSession}
+          onDecide={decide}
+          onOpenChat={() => {
+            setChannelKey(MAIN_CHANNEL_KEY);
+            goTab("chat");
           }}
         />
-        <button type="submit" disabled={draft.trim() === "" || status !== "online"}>
-          Gửi
+      ) : null}
+      {tab === "machine" ? (
+        <MachineView
+          status={status}
+          push={push}
+          onEnablePush={() => void enablePush().then(setPush)}
+          onMenu={() => setDrawer(true)}
+        />
+      ) : null}
+
+      {sessionsOpen ? (
+        <SessionsSheet
+          tasks={tasks}
+          seen={seen}
+          onClose={() => setSessionsOpen(false)}
+          onOpen={openSession}
+          onNew={() => {
+            setSessionsOpen(false);
+            setChannelKey(MAIN_CHANNEL_KEY);
+            setTab("chat");
+            setDraft("Mở một phiên mới để ");
+          }}
+        />
+      ) : null}
+      {task !== null ? (
+        <SessionSheet
+          key={task.threadId}
+          task={task}
+          connection={connection}
+          onBack={() => setOpenTask(null)}
+          onDecide={decide}
+        />
+      ) : null}
+
+      <div className="bottom">
+        <div className="bottom-inner">
+          {tab === "chat" && !sheetOpen ? (
+            <Composer
+              draft={draft}
+              setDraft={setDraft}
+              placeholder={channel.projectId === null ? "Nhắn thư ký" : `Nhắn về ${channel.title}`}
+              disabled={status !== "online"}
+              onSend={(text) =>
+                connection === null
+                  ? Promise.reject(new Error("Chưa kết nối"))
+                  : connection.send(
+                      channel.projectId === null ? text : `${channelPrefix(channel.title)}${text}`,
+                      busy,
+                    )
+              }
+            />
+          ) : null}
+          <nav className="tabs">
+            <TabButton
+              icon="chat"
+              label="Chat"
+              active={tab === "chat" && !sheetOpen}
+              onClick={() => goTab("chat")}
+            />
+            <TabButton
+              icon="tasks"
+              label="Việc cần làm"
+              count={approvals.length + questions.length}
+              active={tab === "todo" && !sheetOpen}
+              onClick={() => goTab("todo")}
+            />
+            <TabButton
+              icon="sessions"
+              label="Phiên"
+              count={unread}
+              active={sessionsOpen}
+              onClick={() => {
+                setOpenTask(null);
+                setSessionsOpen(true);
+              }}
+            />
+            <TabButton
+              icon="laptop"
+              label="Máy"
+              active={tab === "machine" && !sheetOpen}
+              onClick={() => goTab("machine")}
+            />
+          </nav>
+        </div>
+      </div>
+
+      <div
+        className={`scrim${drawer ? " open" : ""}`}
+        onClick={() => setDrawer(false)}
+        aria-hidden="true"
+      />
+      <nav className={`drawer${drawer ? " open" : ""}`} aria-label="Kênh">
+        <div className="brand">
+          <Logo />
+          <b>openduet</b>
+        </div>
+        {channels.map((item) => {
+          const key = item.projectId ?? MAIN_CHANNEL_KEY;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`channel${item.projectId === null ? "" : " child"}${key === channel.projectId || (key === MAIN_CHANNEL_KEY && channel.projectId === null) ? " on" : ""}`}
+              onClick={() => {
+                setChannelKey(key);
+                setDrawer(false);
+                goTab("chat");
+              }}
+            >
+              <ChannelIcon channel={item} />
+              <span className="grow">
+                <b>{item.title}</b>
+                <small>{item.subtitle}</small>
+              </span>
+              {item.attention > 0 ? <span className="count">{item.attention}</span> : null}
+            </button>
+          );
+        })}
+        {channels.length === 1 ? (
+          <p className="drawer-hint">
+            Mỗi dự án có phiên phụ sẽ thành một kênh ở đây. Nhắn thư ký để giao việc đầu tiên.
+          </p>
+        ) : null}
+      </nav>
+    </div>
+  );
+}
+
+const CHANNEL_TONES = ["rose", "sage", "sky", "violet", "amber"] as const;
+const toneOf = (key: string) =>
+  CHANNEL_TONES[[...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % CHANNEL_TONES.length];
+
+function ChannelIcon(props: { readonly channel: Channel }) {
+  if (props.channel.projectId === null) {
+    return (
+      <span className="tile big tone-clay">
+        <Icon name="layers" />
+      </span>
+    );
+  }
+  return (
+    <span className={`tile tone-${toneOf(props.channel.projectId)}`}>
+      <Icon name="folder" size={18} />
+    </span>
+  );
+}
+
+function Logo() {
+  return (
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="13" cy="17" r="10" fill="#D9774B" />
+      <circle cx="21" cy="17" r="10" fill="none" stroke="#1F1E1C" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function TabButton(props: {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly active: boolean;
+  readonly count?: number;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tab${props.active ? " on" : ""}`}
+      aria-label={props.label}
+      aria-current={props.active ? "page" : undefined}
+      onClick={props.onClick}
+    >
+      <Icon name={props.icon} />
+      {props.count ? <span className="tab-count">{props.count}</span> : null}
+    </button>
+  );
+}
+
+function TopBar(props: { readonly onMenu: () => void; readonly children?: React.ReactNode }) {
+  return (
+    <header className="top">
+      <button type="button" className="fab" aria-label="Kênh" onClick={props.onMenu}>
+        <Icon name="menu" />
+      </button>
+      {props.children ?? <span className="grow" />}
+    </header>
+  );
+}
+
+function ChatView(props: {
+  readonly channel: Channel;
+  readonly messages: ReadonlyArray<MainMessage>;
+  readonly tasks: ReadonlyArray<DuetTask>;
+  readonly questions: ReadonlyArray<ThreadPendingUserInput>;
+  readonly connection: DuetConnection | null;
+  readonly status: ConnectionStatus;
+  readonly busy: boolean;
+  readonly onMenu: () => void;
+  readonly onOpenTask: (threadId: string) => void;
+  readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+}) {
+  const { channel, tasks } = props;
+  const items = buildTimeline(props.messages, tasks, channel);
+  const waiting = tasks.filter(
+    (task) =>
+      task.approval !== null &&
+      (channel.projectId === null || task.projectId === channel.projectId),
+  );
+  const running = tasks.filter(
+    (task) =>
+      task.status === "running" &&
+      (channel.projectId === null || task.projectId === channel.projectId),
+  );
+  const [farFromEnd, setFarFromEnd] = useState(false);
+  const stickRef = useRef(true);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const distance = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      stickRef.current = distance < 160;
+      setFarFromEnd(distance > 400);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const contentKey = `${channel.projectId}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
+  // Follows new content to the end of the feed unless the user scrolled up to read.
+  useEffect(() => {
+    if (contentKey !== "" && stickRef.current) {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+    }
+  }, [contentKey]);
+
+  // A reply opens with its sub-session's line unless the reply before it was about the same one.
+  const headers = new Set<string>();
+  let lastTask: string | null = null;
+  for (const item of items) {
+    const current = item.kind === "assistant" ? (item.task?.threadId ?? null) : null;
+    if (current !== null && current !== lastTask) headers.add(item.id);
+    lastTask = current;
+  }
+  return (
+    <>
+      <TopBar onMenu={props.onMenu}>
+        <div className="pill">
+          <ChannelIcon channel={channel} />
+          <span className="grow">
+            <b>{channel.title}</b>
+            <small className={channel.attention > 0 ? "warn" : ""}>
+              {props.status !== "online"
+                ? props.status === "offline"
+                  ? "Mất kết nối, đang thử lại…"
+                  : "Đang kết nối…"
+                : channel.attention > 0
+                  ? `${channel.attention} mục cần bạn xử lý`
+                  : props.busy
+                    ? "Thư ký đang làm việc…"
+                    : channel.projectId === null
+                      ? "Thư ký của bạn"
+                      : "Kênh dự án"}
+            </small>
+          </span>
+        </div>
+      </TopBar>
+      <main className="feed">
+        {items.length === 0 && props.status === "online" ? (
+          <p className="empty">
+            {channel.projectId === null
+              ? "Nhắn việc cần làm, ví dụ: “sửa lỗi đăng nhập trong repo shop-api”."
+              : `Chưa có gì trong kênh ${channel.title}.`}
+          </p>
+        ) : null}
+        {items.map((item) => {
+          if (item.kind === "user") {
+            return (
+              <div key={item.id} className="me">
+                {item.text}
+              </div>
+            );
+          }
+          const header = headers.has(item.id) ? item.task : null;
+          return (
+            <div key={item.id}>
+              {header !== null ? (
+                <ThreadLine task={header} onOpen={() => props.onOpenTask(header.threadId)} />
+              ) : null}
+              <div className="ai">
+                <RichText text={item.text} />
+                {item.launched.map((launched) => (
+                  <button
+                    key={launched.threadId}
+                    type="button"
+                    className="slink"
+                    onClick={() => props.onOpenTask(launched.threadId)}
+                  >
+                    <ProviderMark provider={launched.provider} variant="inline" />
+                    <span className="ellipsis">{launched.title}</span>
+                    <Icon name="chevron" size={15} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {running.map((task) => (
+          <button
+            key={task.threadId}
+            type="button"
+            className="running"
+            onClick={() => props.onOpenTask(task.threadId)}
+          >
+            <span className="spin" />
+            <span className="grow ellipsis">{task.title}</span>
+            <span className="muted">{task.stuck ? "có vẻ kẹt" : ago(task.startedAt)}</span>
+          </button>
+        ))}
+        {waiting.map((task) => (
+          <div key={task.threadId}>
+            <ThreadLine task={task} onOpen={() => props.onOpenTask(task.threadId)} />
+            <ApprovalCard task={task} onDecide={props.onDecide} />
+          </div>
+        ))}
+        {props.questions.map((request) => (
+          <Question key={request.requestId} request={request} connection={props.connection} />
+        ))}
+        <p className="disclaimer">openduet dùng AI và có thể mắc lỗi.</p>
+      </main>
+      {farFromEnd ? (
+        <button
+          type="button"
+          className="godown"
+          aria-label="Xuống tin mới nhất"
+          onClick={() =>
+            window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" })
+          }
+        >
+          <Icon name="down" size={18} />
         </button>
-      </form>
-    </main>
+      ) : null}
+    </>
+  );
+}
+
+function ThreadLine(props: { readonly task: DuetTask; readonly onOpen: () => void }) {
+  return (
+    <button type="button" className="thread" onClick={props.onOpen}>
+      <Icon name="chat" size={15} />
+      <span className="ellipsis">{props.task.title}</span>
+      <span className="dot" />
+      <span className={`tag tone-text-${taskTone(props.task)}`}>{taskLabel(props.task)}</span>
+    </button>
+  );
+}
+
+function ApprovalCard(props: {
+  readonly task: DuetTask;
+  readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+}) {
+  const { task } = props;
+  const [decided, setDecided] = useState<"accept" | "decline" | null>(null);
+  if (task.approval === null) return null;
+  if (decided !== null) {
+    return (
+      <div className="ask">
+        <p className={`decided tone-text-${decided === "accept" ? "ok" : "muted"}`}>
+          <Icon name={decided === "accept" ? "check" : "close"} size={18} />
+          {decided === "accept"
+            ? `Đã duyệt · ${providerName(task.provider)} đang tiếp tục`
+            : `Đã từ chối · ${providerName(task.provider)} sẽ dừng ở bước này`}
+        </p>
+      </div>
+    );
+  }
+  const choose = (approve: boolean) => {
+    setDecided(approve ? "accept" : "decline");
+    props.onDecide(task, approve).catch(() => setDecided(null));
+  };
+  return (
+    <div className="ask">
+      <h4>
+        {providerName(task.provider)} xin {task.approval.kind}
+      </h4>
+      <p className="sub">Bạn duyệt thì máy mới làm tiếp.</p>
+      {task.approval.detail === null ? null : (
+        <div className="cmd">
+          <Icon name="term" size={15} />
+          <span>{task.approval.detail}</span>
+        </div>
+      )}
+      <div className="row2">
+        <button type="button" className="btn" onClick={() => choose(false)}>
+          Từ chối
+        </button>
+        <button type="button" className="btn primary" onClick={() => choose(true)}>
+          Duyệt
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -221,10 +627,10 @@ function Question(props: {
     props.connection.answer(props.request.requestId, next).catch(() => setSending(false));
   };
   return (
-    <article className="bubble them question">
+    <div className="ask">
       {questions.map((question) => (
-        <div key={question.id}>
-          <p>{question.question}</p>
+        <div key={question.id} className="question">
+          <h4>{question.question}</h4>
           <div className="choices">
             {question.options.map((option) => {
               const value = option.value ?? option.label;
@@ -233,7 +639,7 @@ function Question(props: {
                   key={value}
                   type="button"
                   disabled={sending}
-                  className={answers[question.id] === value ? "chosen" : ""}
+                  className={`btn${answers[question.id] === value ? " primary" : ""}`}
                   onClick={() => {
                     const next = { ...answers, [question.id]: value };
                     setAnswers(next);
@@ -247,67 +653,457 @@ function Question(props: {
           </div>
         </div>
       ))}
-    </article>
+    </div>
   );
 }
 
-const TASK_STATUS: Record<DuetTask["status"], string> = {
-  running: "Đang làm",
-  waiting: "Chờ bạn",
-  done: "Xong",
-  failed: "Lỗi",
-  stopped: "Đã dừng",
-  idle: "Chưa chạy",
+function Composer(props: {
+  readonly draft: string;
+  readonly setDraft: (text: string) => void;
+  readonly placeholder: string;
+  readonly disabled: boolean;
+  readonly onSend: (text: string) => Promise<void>;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const send = () => {
+    const text = props.draft.trim();
+    if (text === "" || props.disabled) return;
+    props.setDraft("");
+    setError(null);
+    props.onSend(text).catch((cause: unknown) => {
+      props.setDraft(text);
+      setError(cause instanceof Error ? cause.message : "Không gửi được tin");
+    });
+  };
+  return (
+    <>
+      {error ? <p className="note error">{error}</p> : null}
+      <form
+        className="composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          value={props.draft}
+          rows={1}
+          placeholder={props.placeholder}
+          onChange={(event) => props.setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className="send"
+          aria-label="Gửi"
+          disabled={props.draft.trim() === "" || props.disabled}
+        >
+          <Icon name="send" size={20} />
+        </button>
+      </form>
+    </>
+  );
+}
+
+function TodoView(props: {
+  readonly approvals: ReadonlyArray<DuetTask>;
+  readonly questions: ReadonlyArray<ThreadPendingUserInput>;
+  readonly tasks: ReadonlyArray<DuetTask>;
+  readonly onMenu: () => void;
+  readonly onOpenTask: (threadId: string) => void;
+  readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+  readonly onOpenChat: () => void;
+}) {
+  const troubled = props.tasks.filter((task) => task.stuck || task.status === "failed");
+  const nothing =
+    props.approvals.length === 0 && props.questions.length === 0 && troubled.length === 0;
+  return (
+    <>
+      <TopBar onMenu={props.onMenu} />
+      <main className="page">
+        <h1>Việc cần làm</h1>
+        <p className="lead">Những gì đang chờ bạn, gom từ mọi kênh</p>
+        {nothing ? (
+          <div className="list empty-card">
+            <Icon name="check" />
+            <p>Không có gì chờ bạn. Thư ký sẽ báo khi cần.</p>
+          </div>
+        ) : null}
+        {props.questions.length > 0 || props.approvals.length > 0 ? (
+          <>
+            <h2>Chờ bạn</h2>
+            <div className="list">
+              {props.questions.map((request) => (
+                <button
+                  key={request.requestId}
+                  type="button"
+                  className="row"
+                  onClick={props.onOpenChat}
+                >
+                  <span className="tile tone-clay">
+                    <Icon name="chat" size={18} />
+                  </span>
+                  <span className="grow">
+                    <b className="ellipsis">{request.questions[0]?.question ?? "Thư ký hỏi"}</b>
+                    <small>Thư ký đang hỏi bạn</small>
+                  </span>
+                  <Icon name="chevron" size={18} />
+                </button>
+              ))}
+              {props.approvals.map((task) => (
+                <button
+                  key={task.threadId}
+                  type="button"
+                  className="row"
+                  onClick={() => props.onOpenTask(task.threadId)}
+                >
+                  <span className="tile tone-amber">
+                    <Icon name="hand" size={18} />
+                    <ProviderMark provider={task.provider} variant="badge" />
+                  </span>
+                  <span className="grow">
+                    <b className="ellipsis">{task.title}</b>
+                    <small>
+                      {task.projectTitle} · xin {task.approval?.kind}
+                    </small>
+                  </span>
+                  <Icon name="chevron" size={18} />
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {troubled.length > 0 ? (
+          <>
+            <h2>Cần xem lại</h2>
+            <div className="list">
+              {troubled.map((task) => (
+                <button
+                  key={task.threadId}
+                  type="button"
+                  className="row"
+                  onClick={() => props.onOpenTask(task.threadId)}
+                >
+                  <span className="tile tone-rose">
+                    <Icon name="alert" size={18} />
+                    <ProviderMark provider={task.provider} variant="badge" />
+                  </span>
+                  <span className="grow">
+                    <b className="ellipsis">{task.title}</b>
+                    <small>
+                      {task.projectTitle} · {taskLabel(task).toLowerCase()}
+                    </small>
+                  </span>
+                  <Icon name="chevron" size={18} />
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </main>
+    </>
+  );
+}
+
+const PROVIDER_STATUS: Record<DuetProvider["status"], string> = {
+  ready: "Sẵn sàng",
+  warning: "Dùng được, có cảnh báo",
+  error: "Lỗi, mở T3 Code trên máy để xem",
+  disabled: "Đã tắt",
 };
 
-const clock = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" });
-
-function TaskCard(props: {
-  readonly task: DuetTask;
-  readonly onDecide: (approve: boolean) => void;
+function MachineView(props: {
+  readonly status: ConnectionStatus;
+  readonly push: PushState;
+  readonly onEnablePush: () => void;
+  readonly onMenu: () => void;
 }) {
-  const { task } = props;
-  const [sent, setSent] = useState(false);
-  const since = task.completedAt ?? task.startedAt;
+  const [providers, setProviders] = useState<ReadonlyArray<DuetProvider> | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    void fetchProviders().then((next) => {
+      if (!stopped) setProviders(next);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, []);
   return (
-    <article className={`task ${task.status}${task.stuck ? " stuck" : ""}`}>
-      <div className="task-head">
-        <strong>{task.title}</strong>
-        <span className="task-status">
-          {task.stuck ? "Có vẻ kẹt" : TASK_STATUS[task.status]}
-          {since === null
-            ? null
-            : ` · ${clock.format(DateTime.toEpochMillis(DateTime.makeUnsafe(since)))}`}
-        </span>
-      </div>
-      {task.approval === null ? null : (
-        <div className="approval">
-          <p>Xin {task.approval.kind}</p>
-          {task.approval.detail === null ? null : <code>{task.approval.detail}</code>}
-          <div className="choices">
-            <button
-              type="button"
-              disabled={sent}
-              onClick={() => {
-                setSent(true);
-                props.onDecide(true);
-              }}
-            >
-              Duyệt
-            </button>
-            <button
-              type="button"
-              disabled={sent}
-              onClick={() => {
-                setSent(true);
-                props.onDecide(false);
-              }}
-            >
-              Từ chối
-            </button>
+    <>
+      <TopBar onMenu={props.onMenu} />
+      <main className="page">
+        <h1>Máy</h1>
+        <p className="lead">
+          <span className={`led ${props.status === "online" ? "ok" : "bad"}`} />
+          {props.status === "online" ? "Máy tính đang kết nối" : "Chưa kết nối được tới máy tính"}
+        </p>
+        <h2>Trợ lý</h2>
+        <div className="list">
+          {providers === null ? <p className="row muted">Đang tải…</p> : null}
+          {providers?.length === 0 ? (
+            <p className="row muted">Chưa có trợ lý nào. Cài Claude Code hoặc Codex trên máy.</p>
+          ) : null}
+          {providers?.map((provider) => (
+            <div key={provider.driver + provider.name} className="row">
+              <span className="tile tone-plain">
+                <ProviderMark provider={provider.driver} variant="inline" />
+              </span>
+              <span className="grow">
+                <b>{providerName(provider.driver)}</b>
+                <small>
+                  <span
+                    className={`led ${provider.status === "ready" ? "ok" : provider.status === "warning" ? "warn" : "bad"}`}
+                  />
+                  {PROVIDER_STATUS[provider.status]}
+                </small>
+              </span>
+            </div>
+          ))}
+        </div>
+        <h2>Thông báo</h2>
+        <div className="list">
+          <div className="row">
+            <span className="tile tone-sky">
+              <Icon name="bell" size={18} />
+            </span>
+            <span className="grow">
+              <b>Trên thiết bị này</b>
+              <small>
+                {props.push === "on"
+                  ? "Báo khi xong, khi hỏi, khi kẹt"
+                  : props.push === "denied"
+                    ? "Bị chặn, bật lại trong cài đặt trình duyệt"
+                    : props.push === "unsupported"
+                      ? "Trình duyệt này không hỗ trợ. Hãy thêm vào màn hình chính"
+                      : "Đang tắt"}
+              </small>
+            </span>
+            {props.push === "off" ? (
+              <button type="button" className="btn small" onClick={props.onEnablePush}>
+                Bật
+              </button>
+            ) : (
+              <span className={`switch${props.push === "on" ? " on" : ""}`} />
+            )}
+          </div>
+          <div className="row">
+            <span className="tile tone-violet">
+              <Icon name="moon" size={18} />
+            </span>
+            <span className="grow">
+              <b>Giờ yên lặng</b>
+              <small>22:00 – 07:00 · việc cần duyệt vẫn báo ngay</small>
+            </span>
+          </div>
+          <div className="row">
+            <span className="tile tone-amber">
+              <Icon name="clock" size={18} />
+            </span>
+            <span className="grow">
+              <b>Bản tin</b>
+              <small>Sáng 08:00 · tổng kết 21:00</small>
+            </span>
           </div>
         </div>
+      </main>
+    </>
+  );
+}
+
+function SessionsSheet(props: {
+  readonly tasks: ReadonlyArray<DuetTask>;
+  readonly seen: Record<string, string>;
+  readonly onClose: () => void;
+  readonly onOpen: (threadId: string) => void;
+  readonly onNew: () => void;
+}) {
+  const groups: ReadonlyArray<readonly [string, ReadonlyArray<DuetTask>]> = [
+    ["Cần bạn xử lý", props.tasks.filter((task) => task.status === "waiting")],
+    ["Đang chạy", props.tasks.filter((task) => task.status === "running")],
+    [
+      "Gần đây",
+      props.tasks.filter((task) => task.status !== "waiting" && task.status !== "running"),
+    ],
+  ];
+  return (
+    <section className="sheet" aria-label="Phiên">
+      <div className="grab" />
+      <header className="sheet-head">
+        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+        <b>Phiên</b>
+        <span className="icon-btn" />
+      </header>
+      <button type="button" className="new-session" onClick={props.onNew}>
+        <Icon name="plus" />
+        Phiên mới
+      </button>
+      {props.tasks.length === 0 ? (
+        <p className="empty">Chưa có phiên phụ nào. Nhắn thư ký để giao việc.</p>
+      ) : null}
+      {groups.map(([label, list]) =>
+        list.length === 0 ? null : (
+          <div key={label}>
+            <h2>{label}</h2>
+            <div className="list">
+              {list.map((task) => (
+                <button
+                  key={task.threadId}
+                  type="button"
+                  className="row"
+                  onClick={() => props.onOpen(task.threadId)}
+                >
+                  <span className="tile tone-sky">
+                    {task.status === "running" ? (
+                      <span className="spin" />
+                    ) : (
+                      <Icon name="code" size={18} />
+                    )}
+                    <ProviderMark provider={task.provider} variant="badge" />
+                  </span>
+                  <span className="grow">
+                    <b className="ellipsis">{task.title}</b>
+                    <small className="ellipsis">
+                      {task.projectTitle} ·{" "}
+                      {task.approval !== null
+                        ? `xin ${task.approval.kind}`
+                        : task.status === "running"
+                          ? task.stuck
+                            ? "có vẻ kẹt"
+                            : ago(task.startedAt)
+                          : `${taskLabel(task).toLowerCase()} ${ago(task.completedAt ?? task.startedAt)}`}
+                    </small>
+                  </span>
+                  {isUnread(task, props.seen) ? <span className="unread" /> : null}
+                  <Icon name="chevron" size={18} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ),
       )}
-    </article>
+    </section>
+  );
+}
+
+function SessionSheet(props: {
+  readonly task: DuetTask;
+  readonly connection: DuetConnection | null;
+  readonly onBack: () => void;
+  readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+}) {
+  const { task } = props;
+  const [messages, setMessages] = useState<ReadonlyArray<DuetTaskMessage> | null>(null);
+  const [draft, setDraft] = useState("");
+  const [briefOpen, setBriefOpen] = useState(false);
+  const live = task.status === "running" || task.status === "waiting";
+
+  // Reads the sub-session's conversation, again every few seconds while it is working.
+  useEffect(() => {
+    let stopped = false;
+    const load = () =>
+      void fetchTaskMessages(task.threadId).then((next) => {
+        if (!stopped) setMessages(next ?? []);
+      });
+    load();
+    if (!live) return () => void (stopped = true);
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
+    const timer = setInterval(load, 4_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [task.threadId, live]);
+
+  const [brief, ...rest] = messages ?? [];
+  return (
+    <section className="sheet session" aria-label={task.title}>
+      <header className="detail-head">
+        <button type="button" className="icon-btn" aria-label="Quay lại" onClick={props.onBack}>
+          <Icon name="back" />
+        </button>
+        <span className="grow">
+          <b className="ellipsis">{task.title}</b>
+          <small>
+            <ProviderMark provider={task.provider} variant="inline" />
+            <span className={`tone-text-${taskTone(task)}`}>{taskLabel(task)}</span>
+            <span className="muted">· {task.projectTitle}</span>
+          </small>
+        </span>
+      </header>
+      {messages === null ? <p className="empty">Đang tải…</p> : null}
+      {brief !== undefined ? (
+        <>
+          <p className="origin">
+            <Icon name="reply" size={15} />
+            Thư ký giao lúc {clock.format(Date.parse(brief.createdAt))}
+          </p>
+          <div className={`me brief${briefOpen ? "" : " clamped"}`}>
+            <RichText text={brief.text} />
+          </div>
+          {brief.text.length > 280 ? (
+            <button type="button" className="more" onClick={() => setBriefOpen(!briefOpen)}>
+              {briefOpen ? "Thu gọn" : "Xem cả đề bài"}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {rest.map((message) =>
+        message.role === "assistant" ? (
+          <div key={message.id} className="ai">
+            <RichText text={message.text} />
+          </div>
+        ) : message.fromAgent ? (
+          <p key={message.id} className="origin">
+            <Icon name="reply" size={15} />
+            Thư ký nhắn thêm: {message.text.slice(0, 140)}
+          </p>
+        ) : (
+          <div key={message.id} className="me">
+            {message.text}
+          </div>
+        ),
+      )}
+      {task.status === "running" ? (
+        <div className="running static">
+          <span className="spin" />
+          <span className="grow">
+            {task.stuck
+              ? "Có vẻ kẹt, không có tiến triển"
+              : `${providerName(task.provider)} đang làm`}
+          </span>
+          <span className="muted">{ago(task.startedAt)}</span>
+        </div>
+      ) : null}
+      {task.status === "done" ? (
+        <p className="donebar">
+          <Icon name="check" size={18} />
+          Xong {ago(task.completedAt)} · thư ký đã đọc và báo bạn
+        </p>
+      ) : null}
+      <ApprovalCard task={task} onDecide={props.onDecide} />
+      <div className="sheet-foot">
+        <p className="note">
+          Tin nhắn ở đây đi thẳng tới {providerName(task.provider)}, không qua thư ký.
+        </p>
+        <Composer
+          draft={draft}
+          setDraft={setDraft}
+          placeholder={`Nhắn tin cho ${providerName(task.provider)}`}
+          disabled={props.connection === null}
+          onSend={(text) =>
+            props.connection === null
+              ? Promise.reject(new Error("Chưa kết nối"))
+              : props.connection.send(text, live, task.threadId)
+          }
+        />
+      </div>
+    </section>
   );
 }

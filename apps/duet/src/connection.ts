@@ -34,7 +34,7 @@ export type ConnectionStatus = "connecting" | "online" | "offline" | "signed-out
 
 export interface DuetConnection {
   /** `busy`: a run is active, so the message waits for it instead of starting now. */
-  readonly send: (text: string, busy: boolean) => Promise<void>;
+  readonly send: (text: string, busy: boolean, threadId?: string) => Promise<void>;
   readonly answer: (requestId: RuntimeRequestId, answers: Record<string, string>) => Promise<void>;
   /** Approves or declines a sub-session's permission request; only the user may do this. */
   readonly decide: (threadId: string, requestId: string, approve: boolean) => Promise<void>;
@@ -120,12 +120,12 @@ export function connect(handlers: {
     dispatchNow === undefined ? Promise.reject(new Error("Chưa kết nối")) : dispatchNow(command);
 
   return {
-    send: (text, busy) => {
+    send: (text, busy, threadId) => {
       const id = newId();
       return dispatch({
         type: "message.dispatch",
         commandId: CommandId.make(`duet:${id}`),
-        threadId: MAIN_THREAD_ID,
+        threadId: threadId === undefined ? MAIN_THREAD_ID : ThreadId.make(threadId),
         messageId: MessageId.make(`duet:${id}`),
         text,
         attachments: [],
