@@ -313,7 +313,8 @@ code {
 }
 .thread {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  line-height: 20px;
   gap: 7px;
   margin: 18px 18px 6px 34px;
   font-size: 13.5px;
@@ -1596,6 +1597,11 @@ code {
   align-items: center;
   gap: 7px;
   min-width: 0;
+}
+/* The icon and the connector sit on the title line, not between title and "Cho câu". */
+.thread > svg {
+  flex: none;
+  margin-top: 2.5px;
 }
 .thread-asked {
   font-size: 12.5px;
