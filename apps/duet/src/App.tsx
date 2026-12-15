@@ -710,14 +710,7 @@ function ChatView(props: {
                 <ThreadLine task={header} onOpen={() => props.onOpenTask(header.threadId)} />
               ) : null}
               <div className="ai">
-                <ReportBody
-                  text={item.text}
-                  scope={item.task?.threadId ?? "chat"}
-                  current={props.currentTodos}
-                  done={props.doneTodos}
-                  onToggle={props.onToggleTodo}
-                  onDo={props.onDoTodo}
-                />
+                <RichText text={splitReport(item.text).body} />
                 {item.launched.map((launched) => (
                   <button
                     key={launched.threadId}
@@ -731,6 +724,14 @@ function ChatView(props: {
                   </button>
                 ))}
               </div>
+              <Suggestions
+                text={item.text}
+                scope={item.task?.threadId ?? "chat"}
+                current={props.currentTodos}
+                done={props.doneTodos}
+                onToggle={props.onToggleTodo}
+                onDo={props.onDoTodo}
+              />
             </div>
           );
         })}
@@ -965,8 +966,8 @@ function Composer(props: {
   );
 }
 
-// A suggestion is one button: tapping starts it in the chat and marks it started, so there is no
-// checkbox to mistake for "done".
+// A suggestion is one pill under the reply: tapping starts it in the chat and leaves it marked
+// as started. No checkbox, which would read as "tick when done".
 function TodoItem(props: {
   readonly text: string;
   readonly done: boolean;
@@ -976,8 +977,8 @@ function TodoItem(props: {
   if (props.done) {
     return (
       <p className="suggest started">
-        <Icon name="check" size={14} />
-        <span className="grow">{props.text}</span>
+        <Icon name="check" size={15} />
+        <span>{props.text}</span>
       </p>
     );
   }
@@ -991,13 +992,13 @@ function TodoItem(props: {
         props.onDo();
       }}
     >
-      <span className="grow">{props.text}</span>
-      <Icon name="chevron" size={15} />
+      <Icon name="reply" size={16} />
+      <span>{props.text}</span>
     </button>
   );
 }
 
-function ReportBody(props: {
+function Suggestions(props: {
   readonly text: string;
   readonly scope: string;
   readonly current: ReadonlySet<string>;
@@ -1005,29 +1006,23 @@ function ReportBody(props: {
   readonly onToggle: (id: string) => void;
   readonly onDo: (text: string) => void;
 }) {
-  const report = splitReport(props.text);
   // A later report on the same sub-session replaced the suggestions it no longer lists.
-  const shown = report.todos
-    .map((text) => ({ text, id: todoId(props.scope, text) }))
+  const shown = splitReport(props.text)
+    .todos.map((text) => ({ text, id: todoId(props.scope, text) }))
     .filter((todo) => props.current.has(todo.id) || props.done.has(todo.id));
+  if (shown.length === 0) return null;
   return (
-    <>
-      <RichText text={report.body} />
-      {shown.length > 0 ? (
-        <div className="report-todos">
-          <b>Đề xuất</b>
-          {shown.map((todo) => (
-            <TodoItem
-              key={todo.id}
-              text={todo.text}
-              done={props.done.has(todo.id)}
-              onToggle={() => props.onToggle(todo.id)}
-              onDo={() => props.onDo(todo.text)}
-            />
-          ))}
-        </div>
-      ) : null}
-    </>
+    <div className="suggests">
+      {shown.map((todo) => (
+        <TodoItem
+          key={todo.id}
+          text={todo.text}
+          done={props.done.has(todo.id)}
+          onToggle={() => props.onToggle(todo.id)}
+          onDo={() => props.onDo(todo.text)}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -1186,7 +1181,7 @@ function TodoView(props: {
   const chatTodos = openTodos.filter((todo) => todo.task === null);
 
   const todoCard = (todos: ReadonlyArray<Todo>) => (
-    <div className="work-card">
+    <div className="work-card suggests">
       {todos.map((todo) => (
         <TodoItem
           key={todo.id}
