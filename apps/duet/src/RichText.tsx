@@ -25,6 +25,14 @@ function inline(text: string): ReactNode[] {
       nodes.push(link(at, md[2]!, md[1]!));
     } else if (/^https?:\/\//.test(part)) {
       nodes.push(link(at, part, part));
+    } else if (part.startsWith("`") && part.endsWith("`") && IMAGE_PATH.test(part.slice(1, -1))) {
+      // A picture named by its path is shown, since the phone cannot open the path.
+      const src = imageSrc(part.slice(1, -1));
+      nodes.push(
+        <a key={at} className="rt-img" href={src} target="_blank" rel="noreferrer">
+          <img src={src} alt={part.slice(1, -1).split("/").at(-1) ?? ""} loading="lazy" />
+        </a>,
+      );
     } else if (part.startsWith("`") && part.endsWith("`")) {
       nodes.push(<code key={at}>{part.slice(1, -1)}</code>);
     } else if (part.startsWith("**") && part.endsWith("**")) {
@@ -44,6 +52,7 @@ const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const HEADING = /^\s*#{1,6}\s+/;
 
 const QUOTE = /^\s*>\s?/;
+const IMAGE_PATH = /^(?:file:\/\/)?\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
 const IMAGE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
 /** A file on this machine comes through the server, which serves images in project folders only. */
