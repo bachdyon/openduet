@@ -1891,3 +1891,52 @@ button.link {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* A question's choices stack full width, like the Claude app's, with "Khác…" last. */
+.ask-progress {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.question + .question {
+  padding-top: 14px;
+  border-top: 1px solid var(--line2, #e6e2db);
+}
+.ask .choices {
+  flex-direction: column;
+  align-items: stretch;
+}
+.btn.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  padding: 11px 18px;
+  text-align: left;
+}
+.btn.choice small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+.btn.choice.primary small {
+  color: inherit;
+  opacity: 0.8;
+}
+.other {
+  display: flex;
+  gap: 8px;
+}
+.other input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--line2, #e6e2db);
+  border-radius: 23px;
+  background: var(--bg);
+  font: inherit;
+  font-size: 16px;
+}

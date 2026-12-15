@@ -1375,42 +1375,85 @@ function Question(props: {
   readonly connection: DuetConnection | null;
 }) {
   const [sending, setSending] = useState(false);
-  // One tap answers a single-question prompt; longer prompts collect a choice per question first.
+  // One tap answers a single-question prompt; longer prompts collect an answer per question first.
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  // The question whose "Khác" box is open, and what is typed in it.
+  const [other, setOther] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const { questions } = props.request;
-  const submit = (next: Record<string, string>) => {
+  const choose = (id: string, value: string) => {
+    const next = { ...answers, [id]: value };
+    setAnswers(next);
+    setOther(null);
     if (props.connection === null) return;
     if (questions.some((question) => next[question.id] === undefined)) return;
     setSending(true);
     props.connection.answer(props.request.requestId, next).catch(() => setSending(false));
   };
+  const answered = questions.filter((question) => answers[question.id] !== undefined).length;
   return (
     <div className="ask">
-      {questions.map((question) => (
-        <div key={question.id} className="question">
-          <h4>{question.question}</h4>
-          <div className="choices">
-            {question.options.map((option) => {
-              const value = option.value ?? option.label;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  disabled={sending}
-                  className={`btn${answers[question.id] === value ? " primary" : ""}`}
-                  onClick={() => {
-                    const next = { ...answers, [question.id]: value };
-                    setAnswers(next);
-                    submit(next);
+      {questions.length > 1 ? (
+        <p className="ask-progress">
+          {answered}/{questions.length} câu đã trả lời
+        </p>
+      ) : null}
+      {questions.map((question) => {
+        const picked = answers[question.id];
+        const custom =
+          picked !== undefined &&
+          !question.options.some((option) => (option.value ?? option.label) === picked);
+        return (
+          <div key={question.id} className="question">
+            <h4>{question.question}</h4>
+            <div className="choices">
+              {question.options.map((option) => {
+                const value = option.value ?? option.label;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={sending}
+                    className={`btn choice${picked === value ? " primary" : ""}`}
+                    onClick={() => choose(question.id, value)}
+                  >
+                    <span>{option.label}</span>
+                    {option.description ? <small>{option.description}</small> : null}
+                  </button>
+                );
+              })}
+              {other?.id === question.id ? (
+                <form
+                  className="other"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (other.text.trim() !== "") choose(question.id, other.text.trim());
                   }}
                 >
-                  {option.label}
+                  <input
+                    autoFocus
+                    value={other.text}
+                    placeholder="Ý của bạn"
+                    enterKeyHint="done"
+                    onChange={(event) => setOther({ id: question.id, text: event.target.value })}
+                  />
+                  <button type="submit" className="btn primary" disabled={other.text.trim() === ""}>
+                    Chọn
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  disabled={sending}
+                  className={`btn choice${custom ? " primary" : ""}`}
+                  onClick={() => setOther({ id: question.id, text: custom ? picked : "" })}
+                >
+                  <span>{custom ? picked : "Khác…"}</span>
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

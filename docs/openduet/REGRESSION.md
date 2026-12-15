@@ -24,6 +24,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Đính kèm nhiều tệp: một hàng ô vuông; ảnh lỗi tự tải lại, rồi "Chạm để tải lại".
 - Nhấn giữ tin: Sao chép (chữ thuần, không kèm thẻ) và Chọn văn bản.
 - Thẻ phiên phụ đúng trạng thái; "Xem kết quả" cuộn tới báo cáo.
+- Nhiều điều cần quyết: một thẻ câu hỏi, mỗi điều một câu có mô tả và "Khác…" để tự điền; không có
+  danh sách "Cần bạn quyết" trong tin.
 
 ## Phiên phụ
 
