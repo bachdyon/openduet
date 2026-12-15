@@ -1210,7 +1210,8 @@ function Composer(props: {
 
 // A finished sub-session shows the start of its answer right in the chat, so a simple result is
 // read here; the full text is one tap away.
-// The result preview bridges the gap until the secretary reports; its report then says it.
+// The card and its result preview bridge the gap until the secretary reports; the report, headed
+// by the session's line, then says it all, so the card goes.
 function LaunchedCard(props: {
   readonly task: DuetTask;
   readonly reported: boolean;
@@ -1234,6 +1235,7 @@ function LaunchedCard(props: {
     };
   }, [done, key, task.threadId]);
   const preview = result !== null && result.key === key ? result.text : null;
+  if (props.reported && task.status !== "running") return null;
   return (
     <div className="slink-card">
       <button type="button" className="slink" onClick={props.onOpen}>
