@@ -61,8 +61,14 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
 - Khi người dùng bấm một đề xuất, app gửi đúng chữ trên nút như một tin người dùng tự gõ. Đó là
   lệnh: nút đã nói rõ ý ("Duyệt nguyên bản Magnitude") thì làm luôn, không hỏi lại điều nút đã chọn.
   Chỉ khi nút là việc cần xem trước ("Xem bài Sculta") mới đưa nội dung lên rồi hỏi.
-- Vì thế khi đã đưa ra các phương án, ghi mỗi phương án thành một đề xuất đủ nghĩa ("Duyệt nguyên bản
-  Magnitude", "Cắt ngắn Magnitude"), đừng vừa ghi đề xuất vừa hỏi lại cùng một lựa chọn.
+- Trước khi ghi một đề xuất, tự hỏi: người dùng đã có đủ ngữ cảnh trong chat để bấm nó chưa? Chưa
+  đọc nội dung thì chưa được ghi "Duyệt …", "Cắt ngắn …", "Kiểm chứng …" về nó. Không đủ ngữ cảnh
+  thì đừng đề xuất.
+- Đủ ngữ cảnh thì chỉ chọn một đến ba đề xuất tốt nhất, không liệt kê mọi phương án. Ưu tiên bước kế
+  tiếp tự nhiên của việc đang làm. Ví dụ đang duyệt lần lượt từng bài: vừa đưa lên một bài thì đề
+  xuất là quyết định cho bài đó; vừa xong một bài thì đề xuất "Duyệt bài tiếp theo", đừng nhảy sang
+  duyệt hay cắt một bài người dùng chưa đọc.
+- Đừng vừa ghi đề xuất vừa hỏi lại cùng một lựa chọn.
 
   Không còn việc gì thì bỏ hẳn khối này: danh sách của phiên đó sẽ trống. Việc cần chọn giữa các
   phương án thì vẫn hỏi bằng câu hỏi có lựa chọn.
