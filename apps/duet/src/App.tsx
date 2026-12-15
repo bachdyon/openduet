@@ -29,7 +29,7 @@ import {
   isSignedIn,
   redeemPairingToken,
 } from "./connection.ts";
-import { Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
+import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
 import { RichText } from "./RichText.tsx";
 import {
   buildChannels,
@@ -396,42 +396,22 @@ export function App() {
 
 const CHANNEL_TONES = ["violet", "sky", "sage", "amber", "rose", "clay"] as const;
 type ChannelTone = (typeof CHANNEL_TONES)[number];
-const CHANNEL_GLYPHS = [
-  "hash",
-  "checkbox",
-  "rocket",
-  "bug",
-  "bulb",
-  "chart",
-  "code",
-  "book",
-  "chat",
-  "target",
-  "star",
-  "bolt",
-  "box",
-  "pen",
-  "home",
-  "globe",
-] as const satisfies ReadonlyArray<IconName>;
-
+const TONE_NAMES: Record<ChannelTone, string> = {
+  violet: "Tím",
+  sky: "Xanh dương",
+  sage: "Xanh lá",
+  amber: "Cam",
+  rose: "Hồng",
+  clay: "Đất nung",
+};
 const toneOf = (key: string): ChannelTone =>
   CHANNEL_TONES[
     [...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % CHANNEL_TONES.length
   ]!;
 
-function channelMark(channel: {
-  readonly id: string;
-  readonly icon: string;
-  readonly projectId: string | null;
-}): { readonly glyph: IconName; readonly tone: ChannelTone } {
-  const [glyph, tone] = channel.icon.split(":");
-  return {
-    glyph:
-      CHANNEL_GLYPHS.find((name) => name === glyph) ??
-      (channel.projectId === null ? "hash" : "folder"),
-    tone: CHANNEL_TONES.find((name) => name === tone) ?? toneOf(channel.id),
-  };
+function channelTone(channel: { readonly id: string; readonly icon: string }): ChannelTone {
+  const tone = channel.icon.split(":")[1];
+  return CHANNEL_TONES.find((name) => name === tone) ?? toneOf(channel.id);
 }
 
 function ChannelIcon(props: { readonly channel: Channel }) {
@@ -442,10 +422,10 @@ function ChannelIcon(props: { readonly channel: Channel }) {
       </span>
     );
   }
-  const mark = channelMark(props.channel);
+  const tone = channelTone(props.channel);
   return (
-    <span className={`tile tone-${mark.tone}`}>
-      <Icon name={mark.glyph} size={18} />
+    <span className={`tile tone-${tone}`}>
+      <HashMark tone={tone} size={22} />
     </span>
   );
 }
@@ -1207,13 +1187,12 @@ function ChannelDialog(props: {
 }) {
   const { channel } = props;
   const [title, setTitle] = useState(channel?.title ?? "");
-  const initial = channelMark(channel ?? { id: "", icon: "hash:violet", projectId: null });
-  const [glyph, setGlyph] = useState<IconName>(initial.glyph);
-  const [tone, setTone] = useState<ChannelTone>(initial.tone);
-  const icon = `${glyph}:${tone}`;
+  const [tone, setTone] = useState<ChannelTone>(
+    channelTone(channel ?? { id: "", icon: "hash:amber" }),
+  );
+  const icon = `hash:${tone}`;
   const [purpose, setPurpose] = useState(channel?.purpose ?? "");
   const [projectId, setProjectId] = useState(channel?.projectId ?? "");
-  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = (action: () => Promise<void>) => {
@@ -1249,44 +1228,24 @@ function ChannelDialog(props: {
         <h2>{channel === null ? "Kênh mới" : "Sửa kênh"}</h2>
         <div className="icon-pick">
           <span className={`tile huge tone-${tone}`}>
-            <Icon name={glyph} size={28} />
+            <HashMark tone={tone} size={40} />
           </span>
-          <button type="button" className="btn small" onClick={() => setPicking(!picking)}>
-            {picking ? "Xong" : "Đổi biểu tượng"}
-          </button>
-        </div>
-        {picking ? (
-          <div className="icon-picker">
-            <div className="tone-row" role="radiogroup" aria-label="Màu">
-              {CHANNEL_TONES.map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  role="radio"
-                  aria-checked={choice === tone}
-                  aria-label={choice}
-                  className={`swatch tone-${choice}`}
-                  onClick={() => setTone(choice)}
-                />
-              ))}
-            </div>
-            <div className="icon-grid" role="radiogroup" aria-label="Hình">
-              {CHANNEL_GLYPHS.map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  role="radio"
-                  aria-checked={choice === glyph}
-                  aria-label={choice}
-                  className={`tile tone-${choice === glyph ? tone : "plain"}`}
-                  onClick={() => setGlyph(choice)}
-                >
-                  <Icon name={choice} size={18} />
-                </button>
-              ))}
-            </div>
+          <div className="tone-row" role="radiogroup" aria-label="Màu">
+            {CHANNEL_TONES.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={choice === tone}
+                aria-label={TONE_NAMES[choice]}
+                className={`swatch tone-${choice}`}
+                onClick={() => setTone(choice)}
+              >
+                <HashMark tone={choice} size={20} />
+              </button>
+            ))}
           </div>
-        ) : null}
+        </div>
         <label>
           Tên
           <input

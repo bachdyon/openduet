@@ -976,58 +976,53 @@ code {
   color: var(--ink);
 }
 .icon-pick {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
 }
 .tile.huge {
-  width: 60px;
-  height: 60px;
-  border-radius: 18px;
-}
-.icon-picker {
-  display: grid;
-  gap: 14px;
-  padding: 14px;
-  border-radius: 18px;
-  background: var(--bg);
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
 }
 .tone-row {
   display: flex;
-  justify-content: space-between;
-  padding: 0 4px;
+  justify-content: center;
+  gap: 8px;
 }
 .swatch {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
 }
-.swatch::after {
-  content: "";
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: currentColor;
-}
 .swatch[aria-checked="true"] {
-  box-shadow: 0 0 0 2px currentColor;
+  box-shadow: inset 0 0 0 2px var(--mark-ink);
 }
-.icon-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
+.tone-violet {
+  --mark-ink: #4b3a9a;
+  --mark-fill: #c3b6f5;
 }
-.icon-grid .tile {
-  width: auto;
-  height: auto;
-  aspect-ratio: 1;
-  border-radius: 10px;
+.tone-sky {
+  --mark-ink: #1f5a92;
+  --mark-fill: #a6cdf2;
 }
-.icon-grid .tile.tone-plain {
-  color: var(--ink2);
+.tone-sage {
+  --mark-ink: #2f6a3a;
+  --mark-fill: #b2d8ac;
+}
+.tone-amber {
+  --mark-ink: #85520f;
+  --mark-fill: #f3c873;
+}
+.tone-rose {
+  --mark-ink: #962c4a;
+  --mark-fill: #f5b1c1;
+}
+.tone-clay {
+  --mark-ink: #94401f;
+  --mark-fill: #f1b293;
 }
 .dialog label {
   display: grid;
