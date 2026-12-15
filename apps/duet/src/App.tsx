@@ -551,9 +551,7 @@ export function App() {
               draftKey="chat"
               draft={draft}
               setDraft={setDraft}
-              placeholder={
-                channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : `Nhắn về ${channel.title}`
-              }
+              placeholder={channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : "Nhắn tin"}
               disabled={connection === null}
               onSend={sendChat}
               onUpload={connection?.upload}
@@ -1251,6 +1249,9 @@ const takeDraft = (key: string) => {
   return saved;
 };
 
+/** The text box grows with its text; one line of it with its padding is this tall. */
+const ONE_LINE_PX = 48;
+
 interface PendingFile {
   readonly key: string;
   readonly name: string;
@@ -1346,6 +1347,9 @@ function Composer(props: {
   const [slow, setSlow] = useState(0);
   const [files, setFiles] = useState<ReadonlyArray<PendingFile>>([]);
   const [picking, setPicking] = useState(false);
+  // Past one line the text takes the full width and the buttons drop to a row below, as in the
+  // Claude app. It stays that way until the box is emptied, so it cannot flip back and forth.
+  const [tall, setTall] = useState(() => props.draft.includes("\n"));
   const uploading = files.some((file) => file.attachment === null && !file.failed);
   const ready = files.flatMap((file) => (file.attachment === null ? [] : [file.attachment]));
   const pick = (list: FileList | null) => {
@@ -1386,6 +1390,7 @@ function Composer(props: {
     if (!canSend) return;
     const sent = files;
     props.setDraft("");
+    setTall(false);
     setFiles([]);
     setError(null);
     let late = false;
@@ -1482,7 +1487,7 @@ function Composer(props: {
         </div>
       ) : null}
       <form
-        className="composer"
+        className={`composer${tall ? " tall" : ""}`}
         onSubmit={(event) => {
           event.preventDefault();
           send();
@@ -1505,7 +1510,14 @@ function Composer(props: {
           placeholder={props.placeholder}
           // Enter only breaks the line; sending is the button, as on a phone keyboard.
           enterKeyHint="enter"
-          onChange={(event) => props.setDraft(event.target.value)}
+          onChange={(event) => {
+            const element = event.target;
+            props.setDraft(element.value);
+            // How the text wrapped is known only from the box itself.
+            if (element.value === "") setTall(false);
+            else if (element.value.includes("\n") || element.scrollHeight > ONE_LINE_PX)
+              setTall(true);
+          }}
         />
         <button type="submit" className="send" aria-label="Gửi" disabled={!canSend}>
           <Icon name="send" size={20} />
@@ -2198,7 +2210,7 @@ function SessionSheet(props: {
           draftKey={`task:${task.threadId}`}
           draft={draft}
           setDraft={setDraft}
-          placeholder={`Nhắn tin cho ${providerName(task.provider)}`}
+          placeholder={`Nhắn ${providerName(task.provider)}`}
           disabled={props.connection === null}
           onSend={(text, attachments) =>
             props.connection === null

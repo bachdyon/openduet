@@ -492,17 +492,28 @@ code {
   pointer-events: auto;
 }
 .composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  min-height: 56px;
-  border-radius: 28px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "attach text send";
+  align-items: center;
+  column-gap: 4px;
+  min-height: 60px;
+  border-radius: 30px;
   background: var(--card);
   box-shadow: var(--sh);
-  padding: 6px 6px 6px 18px;
+  padding: 8px 8px 8px 20px;
+}
+.composer.tall {
+  grid-template-areas:
+    "text text text"
+    "attach . send";
+  border-radius: 26px;
+  padding: 14px 8px 8px 8px;
+  row-gap: 6px;
 }
 .composer textarea {
-  flex: 1;
+  grid-area: text;
+  min-width: 0;
   border: none;
   outline: none;
   resize: none;
@@ -511,14 +522,23 @@ code {
   font-size: 16.5px;
   line-height: 1.4;
   padding: 10px 0;
-  max-height: 140px;
+  max-height: 160px;
   field-sizing: content;
   color: var(--ink);
+}
+.composer.tall textarea {
+  padding: 0 12px;
+}
+.composer textarea:placeholder-shown {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .composer textarea::placeholder {
   color: var(--ink3);
 }
 .send {
+  grid-area: send;
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -1634,10 +1654,11 @@ code {
   border-radius: 14px;
   background: var(--line2);
 }
-.composer:has(.attach) {
-  padding-left: 6px;
+.composer:has(.attach):not(.tall) {
+  padding-left: 8px;
 }
 .attach {
+  grid-area: attach;
   width: 44px;
   height: 44px;
   border-radius: 50%;
