@@ -57,7 +57,8 @@ export interface DuetConnection {
   /** Stores a file on the server, ready to go with a message. */
   readonly upload: (file: File) => Promise<ChatAttachment>;
   /** A short-lived address that shows an attachment already sent. */
-  readonly attachmentUrl: (attachment: ChatAttachment) => Promise<string>;
+  /** `fresh` skips the remembered address, for an image that failed to load with it. */
+  readonly attachmentUrl: (attachment: ChatAttachment, fresh?: boolean) => Promise<string>;
   readonly answer: (
     requestId: RuntimeRequestId,
     answers: Record<string, string>,
@@ -70,6 +71,7 @@ export interface DuetConnection {
 
 // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- ids for commands sent from React handlers, outside an Effect runtime.
 const newId = () => crypto.randomUUID();
+const URL_REUSE_MS = 45 * 60_000;
 
 /** Redeems `#token=...` (a one-time pairing token) for a session cookie, then clears the hash. */
 export async function redeemPairingToken(): Promise<void> {
@@ -257,7 +259,8 @@ export function connect(
     if (callNow === undefined) throw new Error("Chưa kết nối");
     return callNow;
   };
-  const urls = new Map<string, Promise<string>>();
+  // Asset addresses the server signs expire after an hour; reuse one well inside that.
+  const urls = new Map<string, { readonly url: Promise<string>; readonly at: number }>();
   return {
     upload: async (file) => {
       const mimeType = file.type || "application/octet-stream";
@@ -286,9 +289,11 @@ export function connect(
         ? { type: "image", id: slot.attachmentId, name, mimeType, sizeBytes: file.size }
         : { type: "file", id: slot.attachmentId, name, mimeType, sizeBytes: file.size };
     },
-    attachmentUrl: (attachment) => {
+    attachmentUrl: (attachment, fresh = false) => {
       const known = urls.get(attachment.id);
-      if (known !== undefined) return known;
+      // oxlint-disable-next-line effecttsgo/global-date -- browser-side cache age, outside an Effect runtime
+      const now = Date.now();
+      if (!fresh && known !== undefined && now - known.at < URL_REUSE_MS) return known.url;
       const url = calls().then((api) =>
         api.assetUrl({
           resource: {
@@ -300,7 +305,7 @@ export function connect(
           },
         }),
       );
-      urls.set(attachment.id, url);
+      urls.set(attachment.id, { url, at: now });
       url.catch(() => urls.delete(attachment.id));
       return url;
     },

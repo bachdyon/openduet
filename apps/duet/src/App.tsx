@@ -1291,12 +1291,15 @@ function UserBubble(props: {
   );
 }
 
+const MAX_IMAGE_TRIES = 3;
+
 function SentFile(props: {
   readonly attachment: ChatAttachment;
   readonly connection: DuetConnection | null;
 }) {
   const { attachment, connection } = props;
   const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(0);
   // The address comes from the server over the socket.
   useEffect(() => {
     if (connection === null) return;
@@ -1311,13 +1314,40 @@ function SentFile(props: {
       live = false;
     };
   }, [attachment, connection]);
+  // An expired address or a dropped download on a weak network: ask for a new address and try again.
+  const reload = () => {
+    setUrl(null);
+    connection?.attachmentUrl(attachment, true).then(setUrl, () => setFailed(MAX_IMAGE_TRIES));
+  };
   if (attachment.type === "image") {
+    if (failed >= MAX_IMAGE_TRIES) {
+      return (
+        <button
+          type="button"
+          className="attach-chip me-file"
+          onClick={() => {
+            setFailed(0);
+            reload();
+          }}
+        >
+          <span className="attach-kind">ẢNH</span>
+          <span className="attach-name">Chạm để tải lại</span>
+        </button>
+      );
+    }
     return (
       <a className="me-image" href={url ?? undefined} target="_blank" rel="noreferrer">
         {url === null ? (
           <span className="me-image-wait" />
         ) : (
-          <img src={url} alt={attachment.name} />
+          <img
+            src={url}
+            alt={attachment.name}
+            onError={() => {
+              setFailed((count) => count + 1);
+              if (failed + 1 < MAX_IMAGE_TRIES) reload();
+            }}
+          />
         )}
       </a>
     );
