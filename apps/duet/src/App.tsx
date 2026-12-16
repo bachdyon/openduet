@@ -491,7 +491,9 @@ export function App() {
       ) : null}
       {tab === "todo" ? (
         <TodoView
+          key={channel.id}
           channel={channel}
+          channels={channels}
           threadId={threadId}
           messages={messages}
           questions={questions}
@@ -2033,8 +2035,32 @@ function since(at: number) {
   return `${Math.round(hours / 24)} ngày`;
 }
 
+type WorkSort = "priority" | "recent";
+
+/** Which secretary launched a session: its channel, or Mọi thứ for anything no channel claims. */
+const channelOfTask = (channels: ReadonlyArray<Channel>, task: DuetTask) =>
+  channels.find(
+    (channel) =>
+      channel.id !== MAIN_CHANNEL_ID &&
+      (launchedBy(channel.id, task) ||
+        (channel.projectId !== null && task.projectId === channel.projectId)),
+  ) ??
+  channels.find((channel) => channel.id === MAIN_CHANNEL_ID) ??
+  null;
+
+const ALL_CHANNELS = "*";
+const WORK_GROUPS: ReadonlyArray<{
+  readonly label: string;
+  readonly states: ReadonlyArray<WorkState>;
+}> = [
+  { label: "Quan trọng", states: ["need", "fail"] },
+  { label: "Đang làm", states: ["run"] },
+  { label: "Đã xong", states: ["review", "done"] },
+];
+
 function TodoView(props: {
   readonly channel: Channel;
+  readonly channels: ReadonlyArray<Channel>;
   readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
   readonly questions: ReadonlyArray<ThreadPendingUserInput>;
@@ -2051,62 +2077,85 @@ function TodoView(props: {
   readonly onOpenChat: () => void;
   readonly connection: DuetConnection | null;
 }) {
-  const [range, setRange] = useState<"today" | "all">("today");
   const { channel } = props;
-  const isMain = channel.id === MAIN_CHANNEL_ID;
+  // The list starts on the channel the user is in; other channels are one tap away.
+  const [scope, setScope] = useState(channel.id);
+  const [sort, setSort] = useState<WorkSort>("priority");
+  // Finished work was already reported in the chat, so it is off until asked for.
+  const [states, setStates] = useState<ReadonlySet<WorkState>>(
+    () => new Set<WorkState>(["need", "run", "fail"]),
+  );
+  const [menu, setMenu] = useState<"scope" | "filter" | null>(null);
+  const [query, setQuery] = useState<string | null>(null);
+  const allChannels = scope === ALL_CHANNELS;
+  const here = scope === channel.id;
+  const scopeChannel = props.channels.find((candidate) => candidate.id === scope) ?? null;
 
-  // A channel shows the sub-sessions of its project and those its own messages launched or got
-  // reports on.
+  // This chat also claims the sessions its own messages launched or got reports on.
   const inChannel = new Set<string>();
-  if (!isMain) {
-    for (const item of buildTimeline(props.messages, props.tasks, props.threadId)) {
-      if (item.kind !== "assistant") continue;
-      if (item.task !== null) inChannel.add(item.task.threadId);
-      for (const launched of item.launched) inChannel.add(launched.threadId);
-    }
+  for (const item of buildTimeline(props.messages, props.tasks, props.threadId)) {
+    if (item.kind !== "assistant") continue;
+    if (item.task !== null) inChannel.add(item.task.threadId);
+    for (const launched of item.launched) inChannel.add(launched.threadId);
   }
-  const owns = (task: DuetTask) =>
-    isMain ||
-    inChannel.has(task.threadId) ||
-    (channel.projectId !== null && task.projectId === channel.projectId);
+  const owner = (task: DuetTask) =>
+    inChannel.has(task.threadId) ? channel : channelOfTask(props.channels, task);
 
   const openTodos = props.todos.filter((todo) => !props.doneTodos.has(todo.id));
-  const rows = props.tasks.filter(owns).map((task) => {
-    const todos = openTodos.filter((todo) => todo.task?.threadId === task.threadId);
-    const summary = props.summaries.get(task.threadId) ?? "";
-    const state: WorkState =
-      task.approval !== null || todos.length > 0
-        ? "need"
-        : task.status === "running" || task.status === "waiting"
-          ? "run"
-          : task.status === "failed" && !props.reported.has(task.threadId)
-            ? "fail"
-            : isUnread(task, props.seen)
-              ? "review"
-              : "done";
-    const detail =
-      task.approval !== null
-        ? `xin ${approvalLabel(task.approval.kind)}`
-        : todos.length > 0
-          ? todos[0]!.text
-          : task.stuck
-            ? "Lâu rồi không có tiến triển"
-            : state === "run"
-              ? task.projectTitle
-              : summary || task.projectTitle;
-    const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
-    return { task, todos, state, detail, at };
-  });
-  // Today is only what is open: what needs the user and what is still working. Finished work was
-  // already reported in the chat, so it waits under Tất cả.
-  const shown = rows
+  const needle = query?.trim().toLocaleLowerCase("vi") ?? "";
+  const rows = props.tasks
+    .filter((task) => allChannels || owner(task)?.id === scope)
+    .map((task) => {
+      const todos = openTodos.filter((todo) => todo.task?.threadId === task.threadId);
+      const summary = props.summaries.get(task.threadId) ?? "";
+      const state: WorkState =
+        task.approval !== null || todos.length > 0
+          ? "need"
+          : task.status === "running" || task.status === "waiting"
+            ? "run"
+            : task.status === "failed" && !props.reported.has(task.threadId)
+              ? "fail"
+              : isUnread(task, props.seen)
+                ? "review"
+                : "done";
+      const detail =
+        task.approval !== null
+          ? `xin ${approvalLabel(task.approval.kind)}`
+          : todos.length > 0
+            ? todos[0]!.text
+            : task.stuck
+              ? "Lâu rồi không có tiến triển"
+              : state === "run"
+                ? task.projectTitle
+                : summary || task.projectTitle;
+      const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
+      return { task, todos, state, detail, at, owner: owner(task) };
+    })
     .filter(
       (row) =>
-        row.state === "need" || row.state === "run" || row.state === "fail" || range === "all",
+        states.has(row.state) &&
+        (needle === "" ||
+          `${row.task.title} ${row.detail}`.toLocaleLowerCase("vi").includes(needle)),
     )
-    .toSorted((a, b) => Number(b.state === "need") - Number(a.state === "need") || b.at - a.at);
-  const questions = props.questions;
-  const chatTodos = openTodos.filter((todo) => todo.task === null);
+    .toSorted((a, b) => b.at - a.at);
+  const groups =
+    sort === "priority"
+      ? WORK_GROUPS.map((group) => ({
+          label: group.label,
+          rows: rows.filter((row) => group.states.includes(row.state)),
+        })).filter((group) => group.rows.length > 0)
+      : [{ label: "", rows }];
+  // Questions and chat suggestions belong to the chat open now.
+  const showChat = (here || allChannels) && needle === "" && states.has("need");
+  const questions = showChat ? props.questions : [];
+  const chatTodos = showChat ? openTodos.filter((todo) => todo.task === null) : [];
+
+  const toggleState = (state: WorkState) =>
+    setStates((current) => {
+      const next = new Set(current);
+      if (!next.delete(state)) next.add(state);
+      return next;
+    });
 
   const todoCard = (todos: ReadonlyArray<Todo>) => (
     <div className="work-card suggests">
@@ -2125,31 +2174,122 @@ function TodoView(props: {
   return (
     <>
       <TopBar onMenu={props.onMenu}>
-        <div className="pill pill-title">
-          <span className="grow">
-            <b>Việc</b>
-            <small className="pill-channel">
-              <ChannelIcon channel={channel} />
-              {channel.title}
-            </small>
-          </span>
-        </div>
+        <b className="top-title">Việc</b>
+        <span className="fab-space" />
       </TopBar>
       <main className="page work">
-        <div className="ranges" role="tablist">
-          {(["today", "all"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={range === value}
-              className="range"
-              onClick={() => setRange(value)}
-            >
-              {value === "today" ? "Đang mở" : "Tất cả"}
-            </button>
-          ))}
+        <div className="work-bar">
+          <button
+            type="button"
+            className="work-scope"
+            aria-expanded={menu === "scope"}
+            onClick={() => setMenu(menu === "scope" ? null : "scope")}
+          >
+            {scopeChannel === null ? null : <ChannelIcon channel={scopeChannel} />}
+            <span className="ellipsis">{scopeChannel?.title ?? "Tất cả kênh"}</span>
+            <Icon name="expand" size={20} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Tìm"
+            aria-pressed={query !== null}
+            onClick={() => setQuery(query === null ? "" : null)}
+          >
+            <Icon name="search" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Sắp xếp và lọc"
+            aria-expanded={menu === "filter"}
+            onClick={() => setMenu(menu === "filter" ? null : "filter")}
+          >
+            <Icon name="filter" />
+          </button>
+          {menu === null ? null : (
+            <>
+              <button
+                type="button"
+                className="more-scrim"
+                aria-label="Đóng"
+                onClick={() => setMenu(null)}
+              />
+              {menu === "scope" ? (
+                <div className="work-menu scope" role="menu">
+                  {[
+                    { id: ALL_CHANNELS, title: "Tất cả kênh", item: null },
+                    ...props.channels.map((item) => ({ id: item.id, title: item.title, item })),
+                  ].map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={scope === option.id}
+                      onClick={() => {
+                        setScope(option.id);
+                        setMenu(null);
+                      }}
+                    >
+                      {option.item === null ? null : <ChannelIcon channel={option.item} />}
+                      <span className="grow">{option.title}</span>
+                      {scope === option.id ? <Icon name="check" size={18} /> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="work-menu filter" role="menu">
+                  <p className="more-title">Sắp xếp theo</p>
+                  {(
+                    [
+                      ["priority", "Mức độ ưu tiên"],
+                      ["recent", "Gần đây"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={sort === value}
+                      onClick={() => setSort(value)}
+                    >
+                      <span className="work-tick">
+                        {sort === value ? <Icon name="check" size={18} /> : null}
+                      </span>
+                      <span className="grow">{label}</span>
+                    </button>
+                  ))}
+                  <p className="more-title">Trạng thái</p>
+                  {(["need", "run", "fail", "review", "done"] as const).map((state) => (
+                    <button
+                      key={state}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={states.has(state)}
+                      onClick={() => toggleState(state)}
+                    >
+                      <span className="work-tick">
+                        {states.has(state) ? <Icon name="check" size={18} /> : null}
+                      </span>
+                      <StateMark state={state} />
+                      <span className="grow">{WORK_LABEL[state]}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
+        {query === null ? null : (
+          <input
+            className="work-search"
+            type="search"
+            value={query}
+            placeholder="Tìm việc"
+            autoFocus
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        )}
         {/* What the user has to handle shows as itself, answerable here, with no status line. */}
         {questions.map((request) => (
           <Question key={request.requestId} request={request} connection={props.connection} />
@@ -2165,44 +2305,62 @@ function TodoView(props: {
             </span>
           </div>
         ) : null}
-        {shown.map((row) => (
-          <div
-            key={row.task.threadId}
-            role="button"
-            tabIndex={0}
-            className="work-row"
-            onClick={() => props.onOpenTask(row.task.threadId)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") props.onOpenTask(row.task.threadId);
-            }}
-          >
-            <StateMark state={row.state} />
-            <span className="work-main">
-              <span className="work-title">
-                <b>{row.task.title}</b>
-                <span className="work-when">
-                  {isUnread(row.task, props.seen) ? <span className="unread" /> : null}
-                  {since(row.at)}
+        {groups.map((group) => (
+          <section key={group.label} className="work-group">
+            {group.label === "" ? null : (
+              <h2 className="work-head">
+                {group.label} · {group.rows.length}
+              </h2>
+            )}
+            {group.rows.map((row) => (
+              <div
+                key={row.task.threadId}
+                role="button"
+                tabIndex={0}
+                className="work-row"
+                onClick={() => props.onOpenTask(row.task.threadId)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") props.onOpenTask(row.task.threadId);
+                }}
+              >
+                <StateMark state={row.state} />
+                <span className="work-main">
+                  <span className="work-title">
+                    <b>{row.task.title}</b>
+                    <span className="work-when">
+                      {isUnread(row.task, props.seen) ? <span className="unread" /> : null}
+                      {since(row.at)}
+                    </span>
+                  </span>
+                  {row.state === "need" && row.todos[0]?.context ? (
+                    <p className="work-context">{row.todos[0].context}</p>
+                  ) : (
+                    <span className="work-sub-line">
+                      <small className="work-sub">
+                        <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em>
+                        {row.detail ? ` · ${row.detail}` : ""}
+                      </small>
+                      {allChannels && row.owner !== null ? (
+                        <small className="work-channel">
+                          <ChannelIcon channel={row.owner} />
+                          <span className="ellipsis">{row.owner.title}</span>
+                        </small>
+                      ) : null}
+                    </span>
+                  )}
+                  {row.todos.length > 0 ? todoCard(row.todos) : null}
                 </span>
-              </span>
-              {row.state === "need" ? (
-                row.todos[0]?.context ? (
-                  <p className="work-context">{row.todos[0].context}</p>
-                ) : null
-              ) : (
-                <small className="work-sub">
-                  <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em> · {row.detail}
-                </small>
-              )}
-              {row.todos.length > 0 ? todoCard(row.todos) : null}
-            </span>
-          </div>
+              </div>
+            ))}
+          </section>
         ))}
-        {shown.length === 0 && questions.length === 0 && chatTodos.length === 0 ? (
+        {rows.length === 0 && questions.length === 0 && chatTodos.length === 0 ? (
           <p className="empty">
-            {range === "today"
-              ? "Không có việc nào đang mở. Gõ bên dưới để giao việc mới."
-              : "Chưa có việc nào trong kênh này."}
+            {needle !== ""
+              ? "Không tìm thấy việc nào."
+              : states.size === 3 && !states.has("done")
+                ? "Không có việc nào đang mở. Gõ bên dưới để giao việc mới."
+                : "Không có việc nào khớp bộ lọc."}
           </p>
         ) : null}
       </main>

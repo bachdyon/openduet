@@ -1192,33 +1192,116 @@ code {
   margin: 0 auto;
   box-sizing: border-box;
 }
-.ranges {
-  isolation: isolate;
-  display: flex;
-  gap: 22px;
-  margin: 8px 4px 18px;
+.top-title {
+  flex: 1;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 600;
 }
-.range {
+.fab-space {
+  width: 48px;
+  flex: none;
+}
+.work-bar {
   position: relative;
-  font-size: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 6px 0 8px;
+}
+.work-scope {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--ink3);
-  padding: 0 2px;
+  text-align: left;
 }
-.range[aria-selected="true"] {
-  color: var(--ink);
+.work-scope .tile,
+.work-menu .tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
 }
-.range[aria-selected="true"]::before {
-  content: "";
+.work-menu {
   position: absolute;
-  left: -4px;
-  right: -4px;
-  bottom: 2px;
-  height: 11px;
-  border-radius: 6px;
-  background: var(--me);
-  z-index: -1;
+  top: calc(100% + 4px);
+  z-index: 21;
+  display: grid;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--sh);
+}
+.work-menu.scope {
+  left: 0;
+  width: min(320px, 100%);
+}
+.work-menu.filter {
+  right: 0;
+  width: min(290px, 100%);
+}
+.work-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 16px;
+  text-align: left;
+}
+.work-menu button:active {
+  background: var(--bg);
+}
+.work-menu .state-mark {
+  margin: 0;
+}
+.work-tick {
+  width: 18px;
+  flex: none;
+  display: inline-flex;
+}
+.work-search {
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0 0 8px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--card);
+  font: inherit;
+  font-size: 16px;
+}
+.work-head {
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.work-sub-line {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.work-channel {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.work-channel .tile,
+.work-channel .tile svg {
+  width: 16px;
+  height: 16px;
 }
 .work-row {
   display: grid;
