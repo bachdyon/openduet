@@ -1963,8 +1963,9 @@ type WorkState = "need" | "run" | "review" | "done" | "fail";
 const WORK_LABEL: Record<WorkState, string> = {
   need: "Cần bạn",
   run: "Đang làm",
-  review: "Sẵn sàng để xem",
-  done: "Xong",
+  // A sub-session is only Đang làm, Đã xong or Gặp lỗi (ADR-0008); the unread dot marks new results.
+  review: "Đã xong",
+  done: "Đã xong",
   fail: "Gặp lỗi",
 };
 
@@ -2041,9 +2042,8 @@ type WorkSort = "priority" | "recent";
 const channelOfTask = (channels: ReadonlyArray<Channel>, task: DuetTask) =>
   channels.find(
     (channel) =>
-      channel.id !== MAIN_CHANNEL_ID &&
-      (launchedBy(channel.id, task) ||
-        (channel.projectId !== null && task.projectId === channel.projectId)),
+      // A session belongs to the secretary that launched it, never to a project (ADR-0007).
+      channel.id !== MAIN_CHANNEL_ID && launchedBy(channel.id, task),
   ) ??
   channels.find((channel) => channel.id === MAIN_CHANNEL_ID) ??
   null;
@@ -2123,17 +2123,15 @@ function TodoView(props: {
           ? `xin ${approvalLabel(task.approval.kind)}`
           : todos.length > 0
             ? todos[0]!.text
-            : task.stuck
-              ? "Lâu rồi không có tiến triển"
-              : state === "run"
-                ? task.projectTitle
-                : summary || task.projectTitle;
+            : state === "run"
+              ? task.projectTitle
+              : summary || task.projectTitle;
       const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
       return { task, todos, state, detail, at, owner: owner(task) };
     })
     .filter(
       (row) =>
-        states.has(row.state) &&
+        states.has(row.state === "review" ? "done" : row.state) &&
         (needle === "" ||
           `${row.task.title} ${row.detail}`.toLocaleLowerCase("vi").includes(needle)),
     )
@@ -2260,7 +2258,7 @@ function TodoView(props: {
                     </button>
                   ))}
                   <p className="more-title">Trạng thái</p>
-                  {(["need", "run", "fail", "review", "done"] as const).map((state) => (
+                  {(["need", "run", "fail", "done"] as const).map((state) => (
                     <button
                       key={state}
                       type="button"
