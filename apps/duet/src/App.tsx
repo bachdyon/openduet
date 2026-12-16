@@ -1979,7 +1979,7 @@ function StateMark(props: { readonly state: WorkState }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {state === "done" ? (
+      {state === "done" || state === "review" ? (
         <>
           <circle cx="12" cy="12" r="9" fill="currentColor" />
           <path
@@ -1999,7 +1999,6 @@ function StateMark(props: { readonly state: WorkState }) {
           fill="none"
           stroke={state === "run" ? "var(--line2)" : "currentColor"}
           strokeWidth="2"
-          strokeDasharray={state === "review" ? "44 9.4" : undefined}
           transform="rotate(-70 12 12)"
         />
       )}
@@ -2049,6 +2048,29 @@ const channelOfTask = (channels: ReadonlyArray<Channel>, task: DuetTask) =>
   null;
 
 const ALL_CHANNELS = "*";
+// Sessions one secretary launched this close together came from the same reply.
+const BATCH_GAP_MS = 3 * 60_000;
+const STATE_RANK: Record<WorkState, number> = { need: 0, fail: 1, run: 2, review: 3, done: 4 };
+
+/** The words every title shares at its start and end, and what is left of each. */
+function splitTitles(titles: ReadonlyArray<string>) {
+  const words = titles.map((title) => title.split(/\s+/).filter(Boolean));
+  const shortest = Math.min(...words.map((list) => list.length));
+  let head = 0;
+  while (head < shortest - 1 && words.every((list) => list[head] === words[0]![head])) head++;
+  let tail = 0;
+  while (
+    head + tail < shortest - 1 &&
+    words.every((list) => list[list.length - 1 - tail] === words[0]![words[0]!.length - 1 - tail])
+  )
+    tail++;
+  const first = words[0]!;
+  const shared = [first.slice(0, head).join(" "), first.slice(first.length - tail).join(" ")];
+  return {
+    title: head + tail === 0 ? "" : shared.filter(Boolean).join(" … "),
+    parts: words.map((list) => list.slice(head, list.length - tail).join(" ")),
+  };
+}
 const WORK_GROUPS: ReadonlyArray<{
   readonly label: string;
   readonly states: ReadonlyArray<WorkState>;
@@ -2135,13 +2157,41 @@ function TodoView(props: {
           `${row.task.title} ${row.detail}`.toLocaleLowerCase("vi").includes(needle)),
     )
     .toSorted((a, b) => b.at - a.at);
+  type Row = (typeof rows)[number];
+  // Sessions launched by one reply read as one line with their own lines under it; a search
+  // looks for one session, so it lists them flat.
+  const batches: Array<{ readonly rows: ReadonlyArray<Row>; readonly state: WorkState }> = [];
+  const byLaunch = rows.toSorted(
+    (a, b) =>
+      a.task.parent.localeCompare(b.task.parent) ||
+      Date.parse(a.task.createdAt) - Date.parse(b.task.createdAt),
+  );
+  for (const row of byLaunch) {
+    const last = batches.at(-1)?.rows.at(-1);
+    const joins =
+      needle === "" &&
+      last !== undefined &&
+      last.task.parent === row.task.parent &&
+      Date.parse(row.task.createdAt) - Date.parse(last.task.createdAt) <= BATCH_GAP_MS;
+    if (joins) {
+      const batch = batches.pop()!;
+      batches.push({
+        rows: [...batch.rows, row],
+        state: STATE_RANK[row.state] < STATE_RANK[batch.state] ? row.state : batch.state,
+      });
+    } else batches.push({ rows: [row], state: row.state });
+  }
+  const latest = (batch: (typeof batches)[number]) => Math.max(...batch.rows.map((row) => row.at));
+  const ordered = batches
+    .map((batch) => ({ ...batch, rows: batch.rows.toSorted((a, b) => b.at - a.at) }))
+    .toSorted((a, b) => latest(b) - latest(a));
   const groups =
     sort === "priority"
       ? WORK_GROUPS.map((group) => ({
           label: group.label,
-          rows: rows.filter((row) => group.states.includes(row.state)),
-        })).filter((group) => group.rows.length > 0)
-      : [{ label: "", rows }];
+          batches: ordered.filter((batch) => group.states.includes(batch.state)),
+        })).filter((group) => group.batches.length > 0)
+      : [{ label: "", batches: ordered }];
   // Questions and chat suggestions belong to the chat open now.
   const showChat = (here || allChannels) && needle === "" && states.has("need");
   const questions = showChat ? props.questions : [];
@@ -2165,6 +2215,49 @@ function TodoView(props: {
           onDo={() => props.onDoTodo(todo.text)}
         />
       ))}
+    </div>
+  );
+
+  const workRow = (row: Row, child: { readonly title: string } | null) => (
+    <div
+      key={row.task.threadId}
+      role="button"
+      tabIndex={0}
+      className={child === null ? "work-row" : "work-row child"}
+      onClick={() => props.onOpenTask(row.task.threadId)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") props.onOpenTask(row.task.threadId);
+      }}
+    >
+      <StateMark state={row.state} />
+      <span className="work-main">
+        <span className="work-title">
+          <b>{child?.title ?? row.task.title}</b>
+          <span className="work-when">
+            {isUnread(row.task, props.seen) ? <span className="unread" /> : null}
+            {since(row.at)}
+          </span>
+        </span>
+        {row.state === "need" && row.todos[0]?.context ? (
+          <p className="work-context">{row.todos[0].context}</p>
+        ) : (
+          <span className="work-sub-line">
+            <small className="work-sub">
+              <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em>
+              {row.detail && !(child !== null && row.detail === row.task.projectTitle)
+                ? ` · ${row.detail}`
+                : ""}
+            </small>
+            {allChannels && child === null && row.owner !== null ? (
+              <small className="work-channel">
+                <ChannelIcon channel={row.owner} />
+                <span className="ellipsis">{row.owner.title}</span>
+              </small>
+            ) : null}
+          </span>
+        )}
+        {row.todos.length > 0 ? todoCard(row.todos) : null}
+      </span>
     </div>
   );
 
@@ -2306,49 +2399,59 @@ function TodoView(props: {
           <section key={group.label} className="work-group">
             {group.label === "" ? null : (
               <h2 className="work-head">
-                {group.label} · {group.rows.length}
+                {group.label} · {group.batches.reduce((sum, batch) => sum + batch.rows.length, 0)}
               </h2>
             )}
-            {group.rows.map((row) => (
-              <div
-                key={row.task.threadId}
-                role="button"
-                tabIndex={0}
-                className="work-row"
-                onClick={() => props.onOpenTask(row.task.threadId)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") props.onOpenTask(row.task.threadId);
-                }}
-              >
-                <StateMark state={row.state} />
-                <span className="work-main">
-                  <span className="work-title">
-                    <b>{row.task.title}</b>
-                    <span className="work-when">
-                      {isUnread(row.task, props.seen) ? <span className="unread" /> : null}
-                      {since(row.at)}
-                    </span>
-                  </span>
-                  {row.state === "need" && row.todos[0]?.context ? (
-                    <p className="work-context">{row.todos[0].context}</p>
-                  ) : (
-                    <span className="work-sub-line">
-                      <small className="work-sub">
-                        <em className={`state-${row.state}`}>{WORK_LABEL[row.state]}</em>
-                        {row.detail ? ` · ${row.detail}` : ""}
-                      </small>
-                      {allChannels && row.owner !== null ? (
-                        <small className="work-channel">
-                          <ChannelIcon channel={row.owner} />
-                          <span className="ellipsis">{row.owner.title}</span>
+            {group.batches.map((batch) => {
+              if (batch.rows.length === 1) return workRow(batch.rows[0]!, null);
+              // Each child keeps only what sets it apart from the shared title.
+              const split = splitTitles(batch.rows.map((row) => row.task.title));
+              const first = batch.rows[0]!;
+              const owner = first.owner;
+              const count = batch.rows.filter(
+                (row) => WORK_LABEL[row.state] === WORK_LABEL[batch.state],
+              ).length;
+              return (
+                <div key={first.task.threadId} className="work-batch">
+                  <div className="work-row parent">
+                    <StateMark state={batch.state} />
+                    <span className="work-main">
+                      <span className="work-title">
+                        <b>
+                          {split.title ||
+                            `${batch.rows.length} việc giao lúc ${clock.format(Date.parse(first.task.createdAt))}`}
+                        </b>
+                        <span className="work-when">
+                          {batch.rows.some((row) => isUnread(row.task, props.seen)) ? (
+                            <span className="unread" />
+                          ) : null}
+                          {since(latest(batch))}
+                        </span>
+                      </span>
+                      <span className="work-sub-line">
+                        <small className="work-sub">
+                          <em className={`state-${batch.state}`}>
+                            {WORK_LABEL[batch.state]} {count}/{batch.rows.length}
+                          </em>
+                          {` · ${first.task.projectTitle}`}
                         </small>
-                      ) : null}
+                        {allChannels && owner !== null ? (
+                          <small className="work-channel">
+                            <ChannelIcon channel={owner} />
+                            <span className="ellipsis">{owner.title}</span>
+                          </small>
+                        ) : null}
+                      </span>
                     </span>
-                  )}
-                  {row.todos.length > 0 ? todoCard(row.todos) : null}
-                </span>
-              </div>
-            ))}
+                  </div>
+                  <div className="work-children">
+                    {batch.rows.map((row, index) =>
+                      workRow(row, { title: split.parts[index] || row.task.title }),
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </section>
         ))}
         {rows.length === 0 && questions.length === 0 && chatTodos.length === 0 ? (

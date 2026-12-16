@@ -1316,6 +1316,48 @@ code {
 .state-mark {
   margin-top: 2px;
 }
+.work-row.parent {
+  padding-bottom: 6px;
+  cursor: default;
+}
+/* Children hang off the parent's mark like a tree: |_ child. */
+.work-children {
+  margin: 0 0 12px 11px;
+}
+.work-children .work-row {
+  position: relative;
+  padding: 8px 0 10px 18px;
+  gap: 10px;
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+.work-children .work-row::before,
+.work-children .work-row::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-left: 1.5px solid var(--line2);
+}
+.work-children .work-row::before {
+  bottom: 0;
+}
+.work-children .work-row:last-child::before {
+  display: none;
+}
+.work-children .work-row::after {
+  width: 12px;
+  height: 18px;
+  border-bottom: 1.5px solid var(--line2);
+  border-bottom-left-radius: 10px;
+}
+.work-children .state-mark {
+  width: 20px;
+  height: 20px;
+}
+.work-children .work-title b {
+  font-size: 16px;
+  font-weight: 500;
+}
 .work-main {
   display: grid;
   gap: 4px;
