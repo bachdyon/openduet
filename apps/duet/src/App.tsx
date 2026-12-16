@@ -1827,6 +1827,17 @@ function Composer(props: {
           placeholder={props.placeholder}
           // Enter only breaks the line; sending is the button, as on a phone keyboard.
           enterKeyHint="enter"
+          onKeyDown={(event) => {
+            // On a computer keyboard, Ctrl/Cmd+Enter sends.
+            if (
+              event.key === "Enter" &&
+              (event.ctrlKey || event.metaKey) &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              send();
+            }
+          }}
           onChange={(event) => {
             const element = event.target;
             props.setDraft(element.value);
