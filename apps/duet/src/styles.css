@@ -1285,6 +1285,17 @@ code {
   font-weight: 500;
   color: var(--ink2);
 }
+.work-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  font: inherit;
+  color: inherit;
+}
+.work-head [aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
 .work-sub-line {
   display: grid;
   gap: 3px;

@@ -2075,10 +2075,12 @@ const WORK_GROUPS: ReadonlyArray<{
   readonly label: string;
   readonly states: ReadonlyArray<WorkState>;
 }> = [
-  { label: "Quan trọng", states: ["need", "fail"] },
+  // A finished result waits on the user like a question does, so it sits with them.
+  { label: "Quan trọng", states: ["need", "fail", "review"] },
   { label: "Đang làm", states: ["run"] },
-  { label: "Đã xong", states: ["review", "done"] },
 ];
+// The filter's states; a result the user has seen leaves Việc (it stays in Phiên).
+const OPEN_STATES = ["need", "fail", "review", "run"] as const;
 
 function TodoView(props: {
   readonly channel: Channel;
@@ -2104,9 +2106,10 @@ function TodoView(props: {
   const [scope, setScope] = useState(channel.id);
   const [sort, setSort] = useState<WorkSort>("priority");
   const [states, setStates] = useState<ReadonlySet<WorkState>>(
-    () => new Set<WorkState>(["need", "run", "fail", "done"]),
+    () => new Set<WorkState>(OPEN_STATES),
   );
   const [menu, setMenu] = useState<"scope" | "filter" | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState<string | null>(null);
   const allChannels = scope === ALL_CHANNELS;
   const here = scope === channel.id;
@@ -2136,7 +2139,8 @@ function TodoView(props: {
             ? "run"
             : task.status === "failed" && !props.reported.has(task.threadId)
               ? "fail"
-              : isUnread(task, props.seen)
+              : // A result the secretary already relayed in the chat reached the user there.
+                isUnread(task, props.seen) && !props.reported.has(task.threadId)
                 ? "review"
                 : "done";
       const detail =
@@ -2152,7 +2156,7 @@ function TodoView(props: {
     })
     .filter(
       (row) =>
-        states.has(row.state === "review" ? "done" : row.state) &&
+        states.has(row.state) &&
         (needle === "" ||
           `${row.task.title} ${row.detail}`.toLocaleLowerCase("vi").includes(needle)),
     )
@@ -2185,17 +2189,27 @@ function TodoView(props: {
   const ordered = batches
     .map((batch) => ({ ...batch, rows: batch.rows.toSorted((a, b) => b.at - a.at) }))
     .toSorted((a, b) => latest(b) - latest(a));
-  const groups =
-    sort === "priority"
-      ? WORK_GROUPS.map((group) => ({
-          label: group.label,
-          batches: ordered.filter((batch) => group.states.includes(batch.state)),
-        })).filter((group) => group.batches.length > 0)
-      : [{ label: "", batches: ordered }];
   // Questions and chat suggestions belong to the chat open now.
   const showChat = (here || allChannels) && needle === "" && states.has("need");
   const questions = showChat ? props.questions : [];
   const chatTodos = showChat ? openTodos.filter((todo) => todo.task === null) : [];
+  const chatCount = questions.length + (chatTodos.length > 0 ? 1 : 0);
+  const groups = (
+    sort === "priority"
+      ? WORK_GROUPS.map((group, index) => ({
+          label: group.label,
+          // What the user has to answer leads the first group.
+          chat: index === 0,
+          batches: ordered.filter((batch) => group.states.includes(batch.state)),
+        }))
+      : [{ label: "", chat: true, batches: ordered }]
+  ).filter((group) => group.batches.length > 0 || (group.chat && chatCount > 0));
+  const toggleFold = (label: string) =>
+    setFolded((current) => {
+      const next = new Set(current);
+      if (!next.delete(label)) next.add(label);
+      return next;
+    });
 
   const toggleState = (state: WorkState) =>
     setStates((current) => {
@@ -2350,7 +2364,7 @@ function TodoView(props: {
                     </button>
                   ))}
                   <p className="more-title">Trạng thái</p>
-                  {(["need", "run", "fail", "done"] as const).map((state) => (
+                  {OPEN_STATES.map((state) => (
                     <button
                       key={state}
                       type="button"
@@ -2362,7 +2376,9 @@ function TodoView(props: {
                         {states.has(state) ? <Icon name="check" size={18} /> : null}
                       </span>
                       <StateMark state={state} />
-                      <span className="grow">{WORK_LABEL[state]}</span>
+                      <span className="grow">
+                        {state === "review" ? "Đã xong, chưa xem" : WORK_LABEL[state]}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -2380,29 +2396,46 @@ function TodoView(props: {
             onChange={(event) => setQuery(event.target.value)}
           />
         )}
-        {/* What the user has to handle shows as itself, answerable here, with no status line. */}
-        {questions.map((request) => (
-          <Question key={request.requestId} request={request} connection={props.connection} />
-        ))}
-        {chatTodos.length > 0 ? (
-          <div className="work-row" onClick={props.onOpenChat}>
-            <StateMark state="need" />
-            <span className="work-main">
-              <span className="work-title">
-                <b className="work-ask">{chatTodos[0]!.context || "Thư ký đề xuất"}</b>
-              </span>
-              {todoCard(chatTodos)}
-            </span>
-          </div>
-        ) : null}
         {groups.map((group) => (
           <section key={group.label} className="work-group">
             {group.label === "" ? null : (
               <h2 className="work-head">
-                {group.label} · {group.batches.reduce((sum, batch) => sum + batch.rows.length, 0)}
+                <button
+                  type="button"
+                  aria-expanded={!folded.has(group.label)}
+                  onClick={() => toggleFold(group.label)}
+                >
+                  {group.label} ·{" "}
+                  {(group.chat ? chatCount : 0) +
+                    group.batches.reduce((sum, batch) => sum + batch.rows.length, 0)}
+                  <Icon name="expand" size={18} />
+                </button>
               </h2>
             )}
-            {group.batches.map((batch) => {
+            {folded.has(group.label) ? null : group.chat ? (
+              <>
+                {/* What the user has to handle shows as itself, answerable here, with no status line. */}
+                {questions.map((request) => (
+                  <Question
+                    key={request.requestId}
+                    request={request}
+                    connection={props.connection}
+                  />
+                ))}
+                {chatTodos.length > 0 ? (
+                  <div className="work-row" onClick={props.onOpenChat}>
+                    <StateMark state="need" />
+                    <span className="work-main">
+                      <span className="work-title">
+                        <b className="work-ask">{chatTodos[0]!.context || "Thư ký đề xuất"}</b>
+                      </span>
+                      {todoCard(chatTodos)}
+                    </span>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+            {(folded.has(group.label) ? [] : group.batches).map((batch) => {
               if (batch.rows.length === 1) return workRow(batch.rows[0]!, null);
               // Each child keeps only what sets it apart from the shared title.
               const split = splitTitles(batch.rows.map((row) => row.task.title));
@@ -2458,8 +2491,8 @@ function TodoView(props: {
           <p className="empty">
             {needle !== ""
               ? "Không tìm thấy việc nào."
-              : states.size === 3 && !states.has("done")
-                ? "Không có việc nào đang mở. Gõ bên dưới để giao việc mới."
+              : states.size === OPEN_STATES.length
+                ? "Không có gì chờ bạn. Gõ bên dưới để giao việc mới."
                 : "Không có việc nào khớp bộ lọc."}
           </p>
         ) : null}
