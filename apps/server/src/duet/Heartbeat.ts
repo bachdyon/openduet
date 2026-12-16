@@ -31,7 +31,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
-import { DUET_MAIN_THREAD_ID, isConductorThread } from "./Conductor.ts";
+import { DuetChannels } from "./Channels.ts";
+import { channelThreadId, DUET_MAIN_THREAD_ID, isConductorThread } from "./Conductor.ts";
 import { DuetPush, type PushMessage } from "./Push.ts";
 
 const STUCK_AFTER = Duration.minutes(10);
@@ -49,6 +50,10 @@ const CONTINUE_PREFIX = "openduet:continue:";
 const CONTINUE_TEXT =
   "[openduet] Lượt trước bị ngắt giữa chừng do lỗi kết nối tới model. Làm tiếp từ chỗ dừng. Lệnh nào làm thay đổi trạng thái thì kiểm tra xem nó đã chạy hay đang chạy chưa trước khi chạy lại. Nếu việc đã xong thì chỉ báo ngắn.";
 const SWEEP_TRACKED_FOR = Duration.days(3);
+// A sub-session's end reaches its secretary as a queued message, which a secretary run cut off by a
+// server restart never reads. An end the secretary has not answered this long after is sent again.
+const UNREPORTED_AFTER = Duration.minutes(3);
+const UNREPORTED_CHECK_EVERY = Duration.minutes(5);
 const BATCH_WINDOW = Duration.seconds(3);
 const MAX_LISTED = 40;
 const QUIET_FROM_HOUR = 22;
@@ -180,6 +185,7 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const push = yield* DuetPush;
+  const channels = yield* DuetChannels;
   const projects = yield* ProjectService.ProjectService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const config = yield* ServerConfig.ServerConfig;
@@ -574,8 +580,90 @@ const make = Effect.gen(function* () {
     }
   });
 
+  let unreportedCheckedAt = 0;
+  const nudgeUnreported = Effect.fn("DuetHeartbeat.nudgeUnreported")(function* (now: number) {
+    // Only the secretary each chat uses now; an earlier one's report would reach no one.
+    const current = new Set<ThreadId>([DUET_MAIN_THREAD_ID]);
+    for (const channel of (yield* channels.list).channels) {
+      const session = yield* channels.sessionOf(channel.id);
+      current.add(session === undefined ? channelThreadId(channel.id) : ThreadId.make(session));
+    }
+    const ended = new Map<
+      ThreadId,
+      Array<{ readonly threadId: ThreadId; readonly at: number; readonly failed: boolean }>
+    >();
+    for (const [threadId, task] of tracked) {
+      if (!current.has(task.parent)) continue;
+      if (now - task.trackedAt > Duration.toMillis(SWEEP_TRACKED_FOR)) continue;
+      const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+      const last = runs.reduce<OrchestrationV2Run | undefined>(
+        (latest, run) => (latest === undefined || run.ordinal > latest.ordinal ? run : latest),
+        undefined,
+      );
+      if (last === undefined || last.completedAt === null) continue;
+      if (last.status !== "completed" && last.status !== "failed") continue;
+      const at = DateTime.toEpochMillis(last.completedAt);
+      if (now - at < Duration.toMillis(UNREPORTED_AFTER)) continue;
+      ended.set(task.parent, [
+        ...(ended.get(task.parent) ?? []),
+        { threadId, at, failed: last.status === "failed" },
+      ]);
+    }
+    for (const [parent, sessions] of ended) {
+      const { runs } = yield* threads.getThreadRecords(parent, ["runs"]);
+      if (runs.some((run) => ACTIVE.has(run.status))) continue;
+      // A secretary turn that finished after a session ended has read that end.
+      const answeredAt = Math.max(
+        0,
+        ...runs.flatMap((run) =>
+          run.status === "completed" && run.completedAt !== null
+            ? [DateTime.toEpochMillis(run.completedAt)]
+            : [],
+        ),
+      );
+      const missed = sessions.filter((session) => session.at > answeredAt);
+      if (missed.length === 0) continue;
+      const lines: Array<string> = [];
+      for (const session of missed) {
+        lines.push(
+          `- "${yield* titleOf(session.threadId)}" ${session.failed ? "gặp lỗi" : "đã xong"} (threadId ${session.threadId})`,
+        );
+      }
+      // Keyed by the latest end, so the server applies it once however often this runs.
+      const id = `openduet:unreported:${parent}:${Math.max(...missed.map((session) => session.at))}`;
+      yield* engine.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(id),
+        threadId: parent,
+        messageId: MessageId.make(id),
+        text: `Lượt trước của bạn bị ngắt nên chưa báo người dùng các phiên phụ sau:\n${lines.join("\n")}\nĐọc kết quả từng phiên bằng t3_thread_read rồi báo người dùng theo mục "Khi phiên phụ xong", gộp vào một tin.`,
+        notification: {
+          source: { kind: "system" },
+          outcome: "updated",
+          summary: "Unreported sub-sessions",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      yield* Effect.logInfo("openduet re-sent unreported sub-session ends", {
+        parent,
+        count: missed.length,
+      });
+    }
+  });
+
   const tick = Effect.fn("DuetHeartbeat.tick")(function* (scope: Scope.Scope) {
     const now = yield* nowMillis;
+    if (now - unreportedCheckedAt >= Duration.toMillis(UNREPORTED_CHECK_EVERY)) {
+      unreportedCheckedAt = now;
+      yield* nudgeUnreported(now).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("openduet unreported-session check failed", { cause }),
+        ),
+      );
+    }
     if (!isQuietHour(now)) {
       const waiting = yield* Ref.getAndSet(held, []);
       const combined = combine(waiting);

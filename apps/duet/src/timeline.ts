@@ -77,8 +77,8 @@ export const stripChannelPrefix = (text: string) =>
   text.replace(BRIEF, "").replace(CHANNEL_PREFIX, "");
 
 // Wake notes name the sub-session as `threadId <id>` (T3's completion notice and the heartbeat's
-// question relay both do).
-const NOTE_THREAD = /threadId ([\w:-]+)/;
+// question relay both do); the heartbeat's re-sent ends name several.
+const NOTE_THREAD = /threadId ([\w:-]+)/g;
 
 export function buildTimeline(
   messages: ReadonlyArray<MainMessage>,
@@ -134,9 +134,12 @@ export function buildTimeline(
           channelTitle: replyingToChannel,
         });
       } else {
-        const threadId = NOTE_THREAD.exec(message.text)?.[1];
-        about = threadId === undefined ? null : (byId.get(threadId) ?? null);
-        if (about !== null && !finished.includes(about)) finished.push(about);
+        const named = [...message.text.matchAll(NOTE_THREAD)].flatMap((match) => {
+          const task = byId.get(match[1]!);
+          return task === undefined ? [] : [task];
+        });
+        about = named[0] ?? null;
+        for (const task of named) if (!finished.includes(task)) finished.push(task);
       }
       continue;
     }
@@ -327,9 +330,9 @@ export function buildTodos(
   for (const item of buildTimeline(messages, tasks, secretary)) {
     if (item.kind !== "assistant") continue;
     const report = splitReport(item.text);
-    if (item.task !== null) {
-      reported.add(item.task.threadId);
-      summaries.set(item.task.threadId, firstSentence(report.body));
+    for (const { task } of item.reports) {
+      reported.add(task.threadId);
+      summaries.set(task.threadId, firstSentence(report.body));
     }
     if (!report.declared) continue;
     const scope = item.task?.threadId ?? "chat";

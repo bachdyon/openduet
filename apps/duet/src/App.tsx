@@ -37,6 +37,7 @@ import {
   redeemPairingToken,
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
+import { findResult } from "./result.ts";
 import { RichText } from "./RichText.tsx";
 import {
   ATTACHMENTS_ONLY,
@@ -419,13 +420,16 @@ export function App() {
   ).length;
   const task = openTask === null ? null : (tasks.find((t) => t.threadId === openTask) ?? null);
 
-  const openSession = (threadId: string) => {
+  const markSeen = (threadId: string) => {
     const opened = tasks.find((t) => t.threadId === threadId);
     if (opened?.completedAt) {
       const next = { ...seen, [threadId]: opened.completedAt };
       localStorage.setItem(SEEN_KEY, JSON.stringify(next));
       setSeen(next);
     }
+  };
+  const openSession = (threadId: string) => {
+    markSeen(threadId);
     setOpenTask(threadId);
   };
   const decide = (target: DuetTask, approve: boolean) => {
@@ -507,6 +511,7 @@ export function App() {
           onToggleTodo={toggleTodo}
           onDoTodo={doTodo}
           onOpenTask={openSession}
+          onSeen={markSeen}
           onOpenChat={() => goTab("chat")}
           connection={connection}
         />
@@ -2035,6 +2040,60 @@ function since(at: number) {
   return `${Math.round(hours / 24)} ngày`;
 }
 
+/** What the session made, from the secretary's report, so the user can judge it in place. */
+function ResultPreview(props: { readonly text: string | undefined; readonly onSeen: () => void }) {
+  const [broken, setBroken] = useState(false);
+  const result = props.text === undefined ? null : findResult(props.text);
+  if (result === null || broken) return null;
+  const open = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    props.onSeen();
+  };
+  if (result.kind === "image") {
+    return (
+      <a
+        className="work-result shot"
+        href={result.src}
+        target="_blank"
+        rel="noreferrer"
+        onClick={open}
+      >
+        <img src={result.src} alt={result.name} loading="lazy" onError={() => setBroken(true)} />
+      </a>
+    );
+  }
+  const body = (
+    <>
+      <span className={`result-icon ${result.kind}`}>
+        <Icon name={result.kind === "video" ? "play" : result.kind === "link" ? "globe" : "file"} />
+      </span>
+      <span className="result-text">
+        <b className="ellipsis">{result.name}</b>
+        <small>
+          {result.kind === "video"
+            ? "Video · bấm để xem"
+            : result.kind === "link"
+              ? "Trang web"
+              : "Tài liệu"}
+        </small>
+      </span>
+    </>
+  );
+  return result.kind === "file" ? (
+    <span className="work-result doc">{body}</span>
+  ) : (
+    <a
+      className="work-result doc"
+      href={result.href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={open}
+    >
+      {body}
+    </a>
+  );
+}
+
 type WorkSort = "priority" | "recent";
 
 /** Which secretary launched a session: its channel, or Mọi thứ for anything no channel claims. */
@@ -2098,6 +2157,7 @@ function TodoView(props: {
   readonly onToggleTodo: (id: string) => void;
   readonly onDoTodo: (text: string) => void;
   readonly onOpenTask: (threadId: string) => void;
+  readonly onSeen: (threadId: string) => void;
   readonly onOpenChat: () => void;
   readonly connection: DuetConnection | null;
 }) {
@@ -2117,15 +2177,36 @@ function TodoView(props: {
 
   // This chat also claims the sessions its own messages launched or got reports on.
   const inChannel = new Set<string>();
+  // The secretary's latest report on each session: what the user is shown of its result (ADR-0007).
+  const reports = new Map<string, { readonly text: string; readonly at: number }>();
+  const messageAt = new Map(props.messages.map((message) => [message.id, message.at]));
   for (const item of buildTimeline(props.messages, props.tasks, props.threadId)) {
     if (item.kind !== "assistant") continue;
-    if (item.task !== null) inChannel.add(item.task.threadId);
+    for (const reported of [
+      ...(item.task === null ? [] : [item.task]),
+      ...item.reports.map((r) => r.task),
+    ]) {
+      inChannel.add(reported.threadId);
+      reports.set(reported.threadId, { text: item.text, at: messageAt.get(item.id) ?? 0 });
+    }
     for (const launched of item.launched) inChannel.add(launched.threadId);
   }
   const owner = (task: DuetTask) =>
     inChannel.has(task.threadId) ? channel : channelOfTask(props.channels, task);
 
   const openTodos = props.todos.filter((todo) => !props.doneTodos.has(todo.id));
+  // A result reaches the user through the secretary that launched it; until it reports, the work
+  // is still that secretary's (ADR-0007). Only this chat's secretary is known to have reported.
+  // Writing in the chat after a report means the user read it there.
+  const lastWroteAt = Math.max(
+    0,
+    ...props.messages.filter((message) => message.authored).map((message) => message.at),
+  );
+  const readInChat = (task: DuetTask) => (reports.get(task.threadId)?.at ?? Infinity) < lastWroteAt;
+  const waitsOnSecretary = (task: DuetTask) =>
+    task.parent === props.threadId &&
+    (task.status === "done" || task.status === "idle") &&
+    !props.reported.has(task.threadId);
   const needle = query?.trim().toLocaleLowerCase("vi") ?? "";
   const rows = props.tasks
     .filter((task) => allChannels || owner(task)?.id === scope)
@@ -2139,18 +2220,21 @@ function TodoView(props: {
             ? "run"
             : task.status === "failed" && !props.reported.has(task.threadId)
               ? "fail"
-              : // A result the secretary already relayed in the chat reached the user there.
-                isUnread(task, props.seen) && !props.reported.has(task.threadId)
-                ? "review"
-                : "done";
+              : waitsOnSecretary(task)
+                ? "run"
+                : isUnread(task, props.seen) && !readInChat(task)
+                  ? "review"
+                  : "done";
       const detail =
         task.approval !== null
           ? `xin ${approvalLabel(task.approval.kind)}`
           : todos.length > 0
             ? todos[0]!.text
-            : state === "run"
-              ? task.projectTitle
-              : summary || task.projectTitle;
+            : waitsOnSecretary(task)
+              ? "thư ký đang xem kết quả"
+              : state === "run"
+                ? task.projectTitle
+                : summary || task.projectTitle;
       const at = Date.parse(task.completedAt ?? task.startedAt ?? task.createdAt);
       return { task, todos, state, detail, at, owner: owner(task) };
     })
@@ -2271,6 +2355,12 @@ function TodoView(props: {
           </span>
         )}
         {row.todos.length > 0 ? todoCard(row.todos) : null}
+        {row.state === "review" || row.state === "need" ? (
+          <ResultPreview
+            text={reports.get(row.task.threadId)?.text}
+            onSeen={() => props.onSeen(row.task.threadId)}
+          />
+        ) : null}
       </span>
     </div>
   );

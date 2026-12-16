@@ -1,0 +1,38 @@
+// What a finished session made, read from its last reply, so Việc can show it under the task.
+
+export type TaskResult =
+  | { readonly kind: "image"; readonly src: string; readonly name: string }
+  | { readonly kind: "video"; readonly href: string; readonly name: string }
+  | { readonly kind: "link"; readonly href: string; readonly name: string }
+  | { readonly kind: "file"; readonly name: string };
+
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
+// Absolute paths only: a relative one cannot be found again from here.
+const ABSOLUTE_IMAGE = /(?:file:\/\/)?(\/[^\s`'"()<>[\]]+\.(?:png|jpe?g|gif|webp|avif|bmp))/i;
+const WEB_LINK = /https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?]/g;
+const VIDEO_NAME = /[\w.-]+\.(?:mp4|mov|webm)\b/i;
+const DOC_NAME = /[\w.-]+\.(?:md|html|pdf|docx?|xlsx?|pptx?|csv)\b/i;
+
+/** A file on this machine comes through the server, which serves images in project folders only. */
+export const imageSrc = (target: string) =>
+  /^https?:\/\//.test(target)
+    ? target
+    : `/api/duet/image?path=${encodeURIComponent(target.replace(/^file:\/\//, ""))}`;
+
+export function findResult(text: string): TaskResult | null {
+  const image = ABSOLUTE_IMAGE.exec(text)?.[1];
+  if (image !== undefined) {
+    return { kind: "image", src: imageSrc(image), name: image.split("/").at(-1) ?? "" };
+  }
+  const links = [...text.matchAll(WEB_LINK)].map((match) => match[0]);
+  const video = VIDEO_NAME.exec(text)?.[0];
+  // bfile shares a file as /v/<id>, a page that plays it.
+  const player = links.find((href) => /\/v\/[\w-]+/.test(href));
+  if (player !== undefined) return { kind: "video", href: player, name: video ?? "Video" };
+  const page = links.find((href) => !IMAGE_FILE.test(href.split(/[?#]/)[0]!));
+  if (page !== undefined) {
+    return { kind: "link", href: page, name: page.replace(/^https?:\/\//, "").split(/[/?#]/)[0]! };
+  }
+  const file = video ?? DOC_NAME.exec(text)?.[0];
+  return file === undefined ? null : { kind: "file", name: file };
+}

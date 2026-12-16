@@ -36,5 +36,6 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Tab khác
 
-- Việc cần làm: mở ra đúng kênh đang chat; chỉ có hai nhóm gập được "Quan trọng · N" (cần bạn, gặp lỗi, kết quả chưa xem mà thư ký chưa báo) và "Đang làm"; mở xem một kết quả thì nó rời Việc (vẫn còn ở Phiên); việc giao cùng lượt thành dòng cha có dòng con; "Tất cả kênh" ghi tên kênh mỗi việc; ô tìm lọc theo tên việc và hiện danh sách phẳng; ô thêm việc.
+- Việc cần làm: mở ra đúng kênh đang chat; hai nhóm gập được "Quan trọng · N" và "Đang làm"; phiên xong mà thư ký chưa báo nằm ở Đang làm với "thư ký đang xem kết quả"; thư ký báo rồi thì lên Quan trọng kèm thẻ kết quả (video/ảnh/trang/tài liệu) từ lời báo; mở việc, bấm thẻ hoặc nhắn sau lời báo thì việc rời Việc (vẫn còn ở Phiên); việc giao cùng lượt thành dòng cha có dòng con; "Tất cả kênh" ghi tên kênh mỗi việc; ô tìm hiện danh sách phẳng; ô thêm việc.
+- Server khởi động lại giữa lúc thư ký đang chạy: trong vài phút log có "openduet re-sent unreported sub-session ends" và thư ký báo các phiên đã xong.
 - Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.

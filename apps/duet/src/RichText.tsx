@@ -3,6 +3,8 @@
 // Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
+import { imageSrc } from "./result.ts";
+
 const INLINE =
   /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
 const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
@@ -55,11 +57,6 @@ const QUOTE = /^\s*>\s?/;
 const IMAGE_PATH = /^(?:file:\/\/)?\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
 const IMAGE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
-/** A file on this machine comes through the server, which serves images in project folders only. */
-const imageSrc = (target: string) =>
-  /^https?:\/\//.test(target)
-    ? target
-    : `/api/duet/image?path=${encodeURIComponent(target.replace(/^file:\/\//, ""))}`;
 const FENCE = /^\s*(```|~~~)/;
 
 type Block =
