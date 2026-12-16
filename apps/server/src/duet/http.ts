@@ -4,6 +4,8 @@ import {
   type AuthEnvironmentScope,
   ThreadId,
 } from "@t3tools/contracts";
+import { readTailscaleOwnerLogin } from "@t3tools/tailscale";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -287,7 +289,43 @@ const todoDoneRoute = HttpRouter.add(
   ),
 );
 
+// ADR-0003: the owner signs in without pairing, either in a browser on this machine or from a
+// device on the same Tailscale account. `tailscale serve` sets Tailscale-User-Login and drops any
+// copy the client sent; both servers listen on loopback only, so nothing else reaches them.
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+let ownerLogin: string | null = null;
+
+const signInRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/sign-in",
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const login = request.headers["tailscale-user-login"];
+    const host = (request.headers["host"] ?? "").replace(/:\d+$/, "");
+    let label: string;
+    if (login !== undefined && login !== "") {
+      ownerLogin ??= yield* readTailscaleOwnerLogin.pipe(Effect.orElseSucceed(() => null));
+      if (ownerLogin === null || ownerLogin.toLowerCase() !== login.toLowerCase()) {
+        return HttpServerResponse.jsonUnsafe({ reason: "other-account" }, { status: 403 });
+      }
+      label = "openduet qua Tailscale";
+    } else if (request.headers["x-forwarded-for"] === undefined && LOCAL_HOSTS.has(host)) {
+      label = "openduet trên máy này";
+    } else {
+      return HttpServerResponse.jsonUnsafe({ reason: "unknown" }, { status: 403 });
+    }
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const link = yield* auth.createPairingLink({ ttl: Duration.minutes(1), label });
+    return HttpServerResponse.jsonUnsafe({ credential: link.credential });
+  }).pipe(
+    Effect.catchCause(() =>
+      Effect.succeed(HttpServerResponse.jsonUnsafe({ reason: "error" }, { status: 500 })),
+    ),
+  ),
+);
+
 export const routes = Layer.mergeAll(
+  signInRoute,
   channelsRoute,
   channelSessionRoute,
   todoDoneRoute,

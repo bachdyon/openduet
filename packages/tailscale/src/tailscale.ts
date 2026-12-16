@@ -361,6 +361,33 @@ export const readTailscaleExitNode = readTailscaleOutput("status", ["status", "-
   Effect.flatMap(parseTailscaleExitNode),
 );
 
+const TailscaleOwnerJson = Schema.Struct({
+  Self: Schema.optional(Schema.Struct({ UserID: Schema.optional(Schema.Unknown) })),
+  User: Schema.optional(
+    Schema.Record(Schema.String, Schema.Struct({ LoginName: Schema.optional(Schema.Unknown) })),
+  ),
+});
+
+const decodeTailscaleOwnerJson = Schema.decodeEffect(Schema.fromJsonString(TailscaleOwnerJson));
+
+/** The login of the account this machine is signed in with, or null (tagged node, logged out). */
+export const parseTailscaleOwnerLogin = (
+  rawStatusJson: string,
+): Effect.Effect<string | null, TailscaleStatusParseError> =>
+  decodeTailscaleOwnerJson(rawStatusJson).pipe(
+    Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
+    Effect.map((status) => {
+      const id = status.Self?.UserID;
+      if (typeof id !== "number" && typeof id !== "string") return null;
+      const login = status.User?.[String(id)]?.LoginName;
+      return typeof login === "string" && login !== "" ? login : null;
+    }),
+  );
+
+export const readTailscaleOwnerLogin = readTailscaleOutput("status", ["status", "--json"]).pipe(
+  Effect.flatMap(parseTailscaleOwnerLogin),
+);
+
 const TailscalePrefsJson = Schema.Struct({
   RunSSH: Schema.optional(Schema.Unknown),
   WantRunning: Schema.optional(Schema.Unknown),

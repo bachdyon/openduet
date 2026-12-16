@@ -35,6 +35,8 @@ import {
   isSignedIn,
   MAIN_THREAD_ID,
   redeemPairingToken,
+  type SignInRefusal,
+  signInAsOwner,
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
 import { canDictate, useDictation } from "./dictation.ts";
@@ -112,6 +114,7 @@ const isUnread = (task: DuetTask, seen: Record<string, string>) =>
 
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out">("checking");
+  const [refusal, setRefusal] = useState<SignInRefusal>("unknown");
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [view, setView] = useState<{
     readonly threadId: string;
@@ -168,6 +171,15 @@ export function App() {
     let cancelled = false;
     void redeemPairingToken()
       .then(isSignedIn)
+      .then(async (signedIn) => {
+        if (signedIn) return true;
+        const refusal = await signInAsOwner();
+        if (refusal !== null) {
+          setRefusal(refusal);
+          return false;
+        }
+        return isSignedIn();
+      })
       .then((signedIn) => {
         if (cancelled) return;
         setAuth(signedIn ? "in" : "out");
@@ -453,7 +465,9 @@ export function App() {
         <Logo />
         <h1>openduet</h1>
         <p>
-          Thiết bị này chưa được ghép. Mở link ghép cặp mà máy tính in ra (có dạng …/duet/#token=…).
+          {refusal === "other-account"
+            ? "Thiết bị này đăng nhập Tailscale bằng tài khoản khác với máy chạy openduet. Đăng nhập Tailscale cùng tài khoản với máy đó rồi mở lại trang."
+            : "Không nhận ra thiết bị này. Mở openduet qua Tailscale (cùng tài khoản với máy chạy openduet), hoặc mở localhost:5733/duet trên chính máy đó."}
         </p>
       </main>
     );

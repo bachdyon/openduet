@@ -9,6 +9,12 @@ vp test run apps/duet/src/timeline.test.ts
 Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×860), trên dữ liệu dev. Mỗi dòng là một lỗi
 đã gặp hoặc dễ gặp.
 
+## Đăng nhập
+
+- Không cần link ghép: `localhost:5733/duet` trên máy chạy openduet và link `…ts.net:5733/duet` từ thiết
+  bị cùng tài khoản Tailscale đều vào thẳng. `curl -X POST` tới `/api/duet/sign-in` với header
+  `X-Forwarded-For` hoặc `Tailscale-User-Login` của người khác phải bị từ chối.
+
 ## Kênh
 
 - Danh sách kênh chỉ có Mọi thứ và kênh người dùng tạo; không có kênh tự sinh theo dự án.

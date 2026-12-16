@@ -73,18 +73,46 @@ export interface DuetConnection {
 const newId = () => crypto.randomUUID();
 const URL_REUSE_MS = 45 * 60_000;
 
+const redeem = (credential: string) =>
+  // oxlint-disable-next-line effecttsgo/global-fetch -- one same-origin call before any Effect runtime exists.
+  fetch("/api/auth/browser-session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ credential }),
+  });
+
 /** Redeems `#token=...` (a one-time pairing token) for a session cookie, then clears the hash. */
 export async function redeemPairingToken(): Promise<void> {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   if (token === null) return;
   history.replaceState(null, "", location.pathname);
-  // oxlint-disable-next-line effecttsgo/global-fetch -- one same-origin call before any Effect runtime exists.
-  await fetch("/api/auth/browser-session", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ credential: token }),
-  });
+  await redeem(token);
+}
+
+/** Why the owner's own sign-in was refused: another Tailscale account, or no way to tell who. */
+export type SignInRefusal = "other-account" | "unknown";
+
+/**
+ * Signs the owner in without pairing (ADR-0003): a browser on the machine itself, or a device on
+ * the same Tailscale account. Null when it worked.
+ */
+export async function signInAsOwner(): Promise<SignInRefusal | null> {
+  try {
+    // oxlint-disable-next-line effecttsgo/global-fetch -- one same-origin call before any Effect runtime exists.
+    const response = await fetch("/api/duet/sign-in", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    const body = (await response.json()) as { credential?: string; reason?: string };
+    if (body.credential === undefined) {
+      return body.reason === "other-account" ? "other-account" : "unknown";
+    }
+    await redeem(body.credential);
+    return null;
+  } catch {
+    return "unknown";
+  }
 }
 
 export async function isSignedIn(): Promise<boolean> {
