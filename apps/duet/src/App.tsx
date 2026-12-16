@@ -765,11 +765,23 @@ function MessageMenu() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let start: { x: number; y: number } | null = null;
+    // A hold is one finger only: Android's three-finger screenshot swipe starts as a touch on a
+    // bubble, and the system takes the other fingers without always sending pointercancel.
+    const fingers = new Set<number>();
     const cancel = () => {
       clearTimeout(timer);
       start = null;
     };
+    const lift = (event: PointerEvent) => {
+      fingers.delete(event.pointerId);
+      cancel();
+    };
     const down = (event: PointerEvent) => {
+      // The first finger of a new touch is primary: drop fingers whose lift never arrived.
+      if (event.isPrimary) fingers.clear();
+      fingers.add(event.pointerId);
+      cancel();
+      if (fingers.size > 1) return;
       const target = event.target as HTMLElement | null;
       if (target === null || target.closest("a, button, input, textarea, .rt-img") !== null) return;
       const bubble = target.closest<HTMLElement>(".ai, .me");
@@ -779,6 +791,7 @@ function MessageMenu() {
       // oxlint-disable-next-line effecttsgo/global-timers -- a touch gesture, outside an Effect runtime
       timer = setTimeout(() => {
         start = null;
+        if (fingers.size !== 1 || document.visibilityState !== "visible") return;
         const text = bubbleText(bubble);
         if (text === "") return;
         navigator.vibrate?.(10);
@@ -797,18 +810,23 @@ function MessageMenu() {
     };
     document.addEventListener("pointerdown", down);
     document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", cancel);
-    document.addEventListener("pointercancel", cancel);
-    document.addEventListener("scroll", cancel, { passive: true });
+    document.addEventListener("pointerup", lift);
+    document.addEventListener("pointercancel", lift);
+    // Capture: the chat scrolls inside its own element, and scroll events do not bubble.
+    document.addEventListener("scroll", cancel, { capture: true, passive: true });
     document.addEventListener("contextmenu", menu);
+    document.addEventListener("visibilitychange", cancel);
+    window.addEventListener("blur", cancel);
     return () => {
       cancel();
       document.removeEventListener("pointerdown", down);
       document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", cancel);
-      document.removeEventListener("pointercancel", cancel);
-      document.removeEventListener("scroll", cancel);
+      document.removeEventListener("pointerup", lift);
+      document.removeEventListener("pointercancel", lift);
+      document.removeEventListener("scroll", cancel, { capture: true });
       document.removeEventListener("contextmenu", menu);
+      document.removeEventListener("visibilitychange", cancel);
+      window.removeEventListener("blur", cancel);
     };
   }, []);
 
