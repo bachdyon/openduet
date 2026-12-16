@@ -20,7 +20,7 @@ Lần đầu mất khoảng 2 phút.
 ## Chạy
 
 ```bash
-vp run dev --home-dir /Users/bachdyon/maus/openduet/.t3/dev
+vp run dev --home-dir "$PWD/.t3/dev"
 ```
 
 - Luôn truyền `--home-dir` trỏ vào thư mục `.t3/` trong repo (đã nằm trong `.gitignore`).
