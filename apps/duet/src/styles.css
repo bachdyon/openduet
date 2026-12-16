@@ -493,8 +493,8 @@ code {
 }
 .composer {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: "attach text send";
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-areas: "attach text mic send";
   align-items: center;
   column-gap: 4px;
   min-height: 60px;
@@ -505,9 +505,9 @@ code {
 }
 .composer.tall {
   grid-template-areas:
-    "files files files"
-    "text text text"
-    "attach . send";
+    "files files files files"
+    "text text text text"
+    "attach . mic send";
   border-radius: 26px;
   padding: 14px 8px 8px 8px;
   row-gap: 6px;
@@ -548,6 +548,21 @@ code {
   display: grid;
   place-items: center;
   flex: none;
+}
+.mic {
+  grid-area: mic;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bubble);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.mic.on {
+  background: var(--rose);
+  color: #fff;
 }
 .send:disabled {
   background: #d8d3cb;

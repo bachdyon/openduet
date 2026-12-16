@@ -37,6 +37,7 @@ import {
   redeemPairingToken,
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
+import { canDictate, useDictation } from "./dictation.ts";
 import { findResult } from "./result.ts";
 import { RichText } from "./RichText.tsx";
 import {
@@ -1692,10 +1693,20 @@ function Composer(props: {
       if (gone?.preview) URL.revokeObjectURL(gone.preview);
       return current.filter((item) => item.key !== key);
     });
+  const dictation = useDictation({
+    draft: props.draft,
+    setDraft: (text) => {
+      props.setDraft(text);
+      if (text.length > 40) setTall(true);
+    },
+    onError: setError,
+  });
   const canSend = !props.disabled && !uploading && (props.draft.trim() !== "" || ready.length > 0);
   const send = () => {
     const text = props.draft.trim();
     if (!canSend) return;
+    // Words still on their way would refill the box after it is sent.
+    dictation.stop(true);
     const sent = files;
     props.setDraft("");
     setTall(false);
@@ -1825,6 +1836,22 @@ function Composer(props: {
               setTall(true);
           }}
         />
+        {canDictate ? (
+          <button
+            type="button"
+            className={`mic${dictation.listening ? " on" : ""}`}
+            aria-label={dictation.listening ? "Dừng ghi âm" : "Nói để nhập chữ"}
+            aria-pressed={dictation.listening}
+            disabled={props.disabled}
+            onClick={() => {
+              setError(null);
+              if (dictation.listening) dictation.stop(false);
+              else dictation.start();
+            }}
+          >
+            <Icon name={dictation.listening ? "stop" : "mic"} size={21} />
+          </button>
+        ) : null}
         <button type="submit" className="send" aria-label="Gửi" disabled={!canSend}>
           <Icon name="send" size={20} />
         </button>
