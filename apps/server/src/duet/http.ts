@@ -165,7 +165,8 @@ const machineRoute = HttpRouter.add(
       const providers = yield* registry.getProviders;
       return HttpServerResponse.jsonUnsafe({
         providers: providers
-          .filter((provider) => provider.enabled)
+          // The dev server's free replay agent is for UI checks, not a helper the user picks.
+          .filter((provider) => provider.enabled && provider.instanceId !== "devReplay")
           .map((provider) => ({
             driver: provider.driver,
             name: provider.displayName ?? provider.driver,

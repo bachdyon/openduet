@@ -1017,6 +1017,9 @@ function ChatView(props: {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
   const ownsTask = (task: DuetTask) => isMain || launchedBy(channel.id, task);
+  // Work running right now shows only where it was launched; Mọi thứ gets the rest as reports.
+  const launchedHere = (task: DuetTask) =>
+    isMain ? task.parent === MAIN_THREAD_ID : launchedBy(channel.id, task);
   const items = buildTimeline(props.messages, tasks, props.threadId);
   // Suggestions sit under the latest reply only, and go once the user has asked for something new.
   const lastItem = items.at(-1);
@@ -1033,7 +1036,7 @@ function ChatView(props: {
   const running = tasks.filter(
     (task) =>
       task.status === "running" &&
-      ownsTask(task) &&
+      launchedHere(task) &&
       !carded.has(task.threadId) &&
       task.parent !== props.threadId,
   );

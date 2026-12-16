@@ -1850,8 +1850,10 @@ button.link {
 }
 .hold-menu {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Centred with margins, not a transform: the rise animation sets transform and would undo it. */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   z-index: 31;
   width: min(280px, calc(100vw - 48px));
   background: var(--card);
