@@ -2081,9 +2081,8 @@ function TodoView(props: {
   // The list starts on the channel the user is in; other channels are one tap away.
   const [scope, setScope] = useState(channel.id);
   const [sort, setSort] = useState<WorkSort>("priority");
-  // Finished work was already reported in the chat, so it is off until asked for.
   const [states, setStates] = useState<ReadonlySet<WorkState>>(
-    () => new Set<WorkState>(["need", "run", "fail"]),
+    () => new Set<WorkState>(["need", "run", "fail", "done"]),
   );
   const [menu, setMenu] = useState<"scope" | "filter" | null>(null);
   const [query, setQuery] = useState<string | null>(null);

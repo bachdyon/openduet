@@ -36,5 +36,5 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Tab khác
 
-- Việc cần làm: mở ra đúng kênh đang chat; chọn "Tất cả kênh" thì mỗi việc có tên kênh. Menu lọc bật được "Đã xong"; trạng thái phiên chỉ có Đang làm, Đã xong, Gặp lỗi, nhóm "Quan trọng · N" đếm đúng; ô tìm lọc theo tên việc; ô thêm việc.
+- Việc cần làm: mở ra đúng kênh đang chat; chọn "Tất cả kênh" thì mỗi việc có tên kênh. Mặc định hiện cả "Đã xong", tắt được trong menu lọc; trạng thái phiên chỉ có Đang làm, Đã xong, Gặp lỗi, nhóm "Quan trọng · N" đếm đúng; ô tìm lọc theo tên việc; ô thêm việc.
 - Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.

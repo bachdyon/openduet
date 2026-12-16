@@ -21,8 +21,8 @@
    Bấm nút thì chỉ gửi đúng nhãn nút; thư ký làm luôn, không hỏi lại.
 4. **Việc cần người dùng hiện chính nó, không có dòng trạng thái phụ**: câu thư ký nói cần gì (đoạn cuối
    trước khối đề xuất) rồi các nút. Câu hỏi của thư ký hiện thành câu hỏi kèm nút trả lời ngay trong Việc.
-5. **Tab Việc mở ở việc còn mở** của kênh đang chat: việc cần người dùng, đang làm, gặp lỗi. Việc đã xong
-   chỉ hiện khi bật trong bộ lọc. Bộ chọn kênh xem được kênh khác hoặc "Tất cả kênh"; đây chỉ là chỗ xem
+5. **Tab Việc mở ở kênh đang chat**, hiện đủ mọi trạng thái; việc còn mở xếp trên, việc đã xong ở nhóm
+   cuối và tắt được trong bộ lọc. Bộ chọn kênh xem được kênh khác hoặc "Tất cả kênh"; đây chỉ là chỗ xem
    lại, báo cáo vẫn đi theo tầng (ADR-0007).
 6. **Trạng thái phiên phụ chỉ có**: Đang làm, Đã xong, Gặp lỗi. Không dùng "Chờ bạn" hay "có vẻ kẹt".
    Kết quả phiên phụ hiện ngay trong chat kèm "Đọc đầy đủ".
