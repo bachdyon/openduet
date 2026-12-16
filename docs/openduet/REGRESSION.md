@@ -22,6 +22,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Enter xuống dòng, chỉ nút gửi mới gửi; nút ↻ giữ nháp của đúng kênh.
 - Tin vừa gửi hiện ngay, không lặp khi server trả về; không lộ `[Kênh …]`.
 - Đính kèm nhiều tệp: một hàng ô vuông; ảnh lỗi tự tải lại, rồi "Chạm để tải lại".
+- Nút micro cạnh nút Gửi: nói tiếng Việt thì chữ hiện vào ô nhập và nối tiếp chữ đang có; không viết hoa đầu mỗi cụm (trừ tên riêng, chữ viết tắt); bấm lại hoặc Gửi thì dừng.
 - Nhấn giữ tin: Sao chép (chữ thuần, không kèm thẻ) và Chọn văn bản.
 - Thẻ phiên phụ đúng trạng thái; "Xem kết quả" cuộn tới báo cáo.
 - Nhiều điều cần quyết: một thẻ câu hỏi, mỗi điều một câu có mô tả và "Khác…" để tự điền; không có
