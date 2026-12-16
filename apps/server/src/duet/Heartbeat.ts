@@ -84,10 +84,22 @@ export interface DuetTask {
   } | null;
 }
 
+const isProviderNotice = (message: {
+  readonly role: string;
+  readonly notification?: unknown;
+  readonly creationSource?: string;
+}) =>
+  message.role === "user" &&
+  message.notification !== undefined &&
+  message.notification !== null &&
+  message.creationSource === "provider";
+
 export interface DuetTaskMessage {
   readonly id: string;
   readonly role: "user" | "assistant";
   readonly fromAgent: boolean;
+  /** A provider's own notice (a monitor ending) rather than work someone asked for. */
+  readonly notice: boolean;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
@@ -596,8 +608,16 @@ const make = Effect.gen(function* () {
       if (!current.has(task.parent)) continue;
       if (now - task.trackedAt > Duration.toMillis(SWEEP_TRACKED_FOR)) continue;
       const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+      const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
+      const noticeRuns = new Set(messages.filter(isProviderNotice).map((message) => message.runId));
+      // A run a monitor ending started produced no new result, so it is not an end to report.
       const last = runs.reduce<OrchestrationV2Run | undefined>(
-        (latest, run) => (latest === undefined || run.ordinal > latest.ordinal ? run : latest),
+        (latest, run) =>
+          noticeRuns.has(run.id)
+            ? latest
+            : latest === undefined || run.ordinal > latest.ordinal
+              ? run
+              : latest,
         undefined,
       );
       if (last === undefined || last.completedAt === null) continue;
@@ -814,6 +834,7 @@ const make = Effect.gen(function* () {
           id: message.id,
           role: message.role === "assistant" ? "assistant" : "user",
           fromAgent: message.createdBy !== "user",
+          notice: isProviderNotice(message),
           text: message.text,
           attachments: message.attachments,
           createdAt: DateTime.formatIso(message.createdAt),

@@ -1105,6 +1105,8 @@ function ChatView(props: {
   // sent more work gets a card per send, each leading to its own report.
   const reportAt = new Map<string, string>();
   const openCards = new Map<string, string>();
+  // Every card of a session would show the same latest answer, so only its newest one does.
+  const newestCard = new Map<string, string>();
   for (const item of items) {
     if (item.kind !== "assistant") continue;
     for (const report of item.reports) {
@@ -1112,7 +1114,10 @@ function ChatView(props: {
       if (card !== undefined) reportAt.set(card, item.id);
       openCards.delete(report.task.threadId);
     }
-    for (const task of item.launched) openCards.set(task.threadId, `${item.id}:${task.threadId}`);
+    for (const task of item.launched) {
+      openCards.set(task.threadId, `${item.id}:${task.threadId}`);
+      newestCard.set(task.threadId, item.id);
+    }
   }
   const headers = new Set<string>();
   let lastTask: string | null = null;
@@ -1212,6 +1217,7 @@ function ChatView(props: {
                     key={launched.threadId}
                     task={launched}
                     reportId={reportAt.get(`${item.id}:${launched.threadId}`)}
+                    newest={newestCard.get(launched.threadId) === item.id}
                     onOpen={() => props.onOpenTask(launched.threadId)}
                   />
                 ))}
@@ -1827,6 +1833,19 @@ function Composer(props: {
   );
 }
 
+// The reply to the last real request: what a session says after a monitor ends repeats nothing new.
+function lastAnswer(messages: ReadonlyArray<DuetTaskMessage>): string | undefined {
+  let answer: string | undefined;
+  let notice = false;
+  // Records come in id order, which can put a notice after the reply it started.
+  const byTime = messages.toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  for (const message of byTime) {
+    if (message.role === "user") notice = message.notice === true;
+    else if (!notice) answer = message.text;
+  }
+  return answer;
+}
+
 // A finished sub-session shows the start of its answer right in the chat, so a simple result is
 // read here; the full text is one tap away.
 // The card and its result preview bridge the gap until the secretary reports; the report then says
@@ -1835,6 +1854,7 @@ function LaunchedCard(props: {
   readonly task: DuetTask;
   /** The report on this card's work, once the secretary has written it. */
   readonly reportId: string | undefined;
+  readonly newest: boolean;
   readonly onOpen: () => void;
 }) {
   const { task } = props;
@@ -1842,12 +1862,12 @@ function LaunchedCard(props: {
     null,
   );
   const key = `${task.threadId}:${task.completedAt ?? ""}`;
-  const done = task.status === "done" && props.reportId === undefined;
+  const done = task.status === "done" && props.reportId === undefined && props.newest;
   useEffect(() => {
     if (!done) return;
     let stopped = false;
     void fetchTaskMessages(task.threadId).then((messages) => {
-      const answer = messages?.findLast((message) => message.role === "assistant")?.text;
+      const answer = messages === null ? undefined : lastAnswer(messages);
       if (!stopped && answer !== undefined) setResult({ key, text: answer });
     });
     return () => {

@@ -36,6 +36,8 @@ export interface DuetTaskMessage {
   readonly id: string;
   readonly role: "user" | "assistant";
   readonly fromAgent: boolean;
+  /** A provider's own notice (a monitor ending), not work someone asked for. */
+  readonly notice?: boolean;
   readonly text: string;
   readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
