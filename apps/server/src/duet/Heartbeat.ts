@@ -48,7 +48,7 @@ const MAX_RESUMES_PER_WINDOW = 5;
 const CONTINUE_DELAY = Duration.seconds(5);
 const CONTINUE_PREFIX = "openduet:continue:";
 const CONTINUE_TEXT =
-  "[openduet] Lượt trước bị ngắt giữa chừng do lỗi kết nối tới model. Làm tiếp từ chỗ dừng. Lệnh nào làm thay đổi trạng thái thì kiểm tra xem nó đã chạy hay đang chạy chưa trước khi chạy lại. Nếu việc đã xong thì chỉ báo ngắn.";
+  "[openduet] Lượt trước bị ngắt giữa chừng do lỗi kết nối tới model. Đoạn bạn đang viết lúc bị ngắt không tới người dùng: đừng cho rằng họ đã đọc bảng, danh sách hay kết quả nào không có trong chat. Làm tiếp từ chỗ dừng, rồi viết lại đầy đủ những gì cần báo, kể cả phần đã viết trước khi bị ngắt. Lệnh nào làm thay đổi trạng thái thì kiểm tra xem nó đã chạy hay đang chạy chưa trước khi chạy lại.";
 const SWEEP_TRACKED_FOR = Duration.days(3);
 // A sub-session's end reaches its secretary as a queued message, which a secretary run cut off by a
 // server restart never reads. An end the secretary has not answered this long after is sent again.
