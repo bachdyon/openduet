@@ -102,7 +102,7 @@ openduet is that secretary, built the other way around:
   secretary itself is an agent session too, so it does use some of your quota, but you choose which
   agent and model it runs on, and a small model is enough for a secretary.
 - **Any agent, mixed.** One job can go to Claude Code and the next to Codex, chosen per job. When one
-  vendor's limit runs out, work moves to another.
+  vendor's limit runs out, you can send the work to another.
 - **On your computer.** The secretary, the agents, the code and the memory stay on your machine. The
   phone talks to it directly over your own Tailscale network.
 - **Open and free to run.** MIT-licensed, and there is no server of ours in the middle, so it costs
