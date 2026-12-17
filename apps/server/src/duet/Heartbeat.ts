@@ -54,6 +54,8 @@ const SWEEP_TRACKED_FOR = Duration.days(3);
 // server restart never reads. An end the secretary has not answered this long after is sent again.
 const UNREPORTED_AFTER = Duration.minutes(3);
 const UNREPORTED_CHECK_EVERY = Duration.minutes(5);
+const DIRECT_QUIET_FOR = Duration.minutes(20);
+const DIRECT_RECENT_MS = Duration.toMillis(Duration.days(1));
 const BATCH_WINDOW = Duration.seconds(3);
 const MAX_LISTED = 40;
 const QUIET_FROM_HOUR = 22;
@@ -147,6 +149,7 @@ const TrackedJson = Schema.Array(
     // Absent in files written before channels had their own sessions: the main session.
     parent: Schema.optionalKey(Schema.String),
     followUps: Schema.optionalKey(Schema.Array(Schema.Number)),
+    directToldAt: Schema.optionalKey(Schema.Number),
   }),
 );
 
@@ -159,6 +162,8 @@ interface Tracked {
   /** Times the secretary sent it more work; the last one not yet reported back is pending. */
   followUps: Array<number>;
   followUpPending: boolean;
+  /** The last turn the user had in the session itself that the secretary was told about. */
+  directToldAt: number;
   lastActivityAt: number;
   stuckNotified: boolean;
 }
@@ -223,6 +228,7 @@ const make = Effect.gen(function* () {
         parent: ThreadId.make(entry.parent ?? "openduet-main"),
         followUps: [...(entry.followUps ?? [])],
         followUpPending: false,
+        directToldAt: entry.directToldAt ?? 0,
         lastActivityAt: startedAt,
         stuckNotified: false,
       },
@@ -235,6 +241,7 @@ const make = Effect.gen(function* () {
         trackedAt: entry.trackedAt,
         parent: entry.parent,
         followUps: entry.followUps,
+        directToldAt: entry.directToldAt,
       })),
     ),
   ).pipe(
@@ -542,6 +549,7 @@ const make = Effect.gen(function* () {
         parent: event.payload.senderThreadId,
         followUps: [],
         followUpPending: false,
+        directToldAt: 0,
         lastActivityAt: now,
         stuckNotified: false,
       });
@@ -595,6 +603,53 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const tellDirectWork = Effect.fn("DuetHeartbeat.tellDirectWork")(function* (
+    parent: ThreadId,
+    fresh: ReadonlyArray<{
+      readonly threadId: ThreadId;
+      readonly turns: ReadonlyArray<{ readonly at: number; readonly text: string }>;
+    }>,
+  ) {
+    if (fresh.length === 0) return;
+    const lines: Array<string> = [];
+    for (const session of fresh) {
+      const said = session.turns.map((turn) => `"${clip(turn.text.replace(/\s+/g, " "), 160)}"`);
+      lines.push(
+        `- "${yield* titleOf(session.threadId)}" (threadId ${session.threadId}), ${session.turns.length} lượt. Người dùng nhắn: ${said.slice(-5).join("; ")}`,
+      );
+    }
+    const latest = Math.max(...fresh.flatMap((session) => session.turns.map((turn) => turn.at)));
+    // Keyed by the latest turn, so the server applies it once however often this runs.
+    const id = `openduet:direct:${parent}:${latest}`;
+    yield* engine.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(id),
+      threadId: parent,
+      messageId: MessageId.make(id),
+      text: `Người dùng đã nhắn thẳng vào phiên phụ, không qua bạn, và đã xem kết quả ở đó:\n${lines.join("\n")}\nĐọc từng phiên bằng t3_thread_read để biết nó đang ở đâu. Không báo lại kết quả cho người dùng. Cập nhật sổ nhớ kênh nếu có quyết định mới, rồi trả lời một câu ngắn nói việc đang ở bước nào, kèm khối **Đề xuất:** viết lại theo trạng thái mới (bỏ đề xuất đã cũ).`,
+      notification: {
+        source: { kind: "system" },
+        outcome: "updated",
+        summary: "User worked in sub-sessions directly",
+      },
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+    for (const session of fresh) {
+      const task = tracked.get(session.threadId);
+      if (task !== undefined) {
+        task.directToldAt = Math.max(...session.turns.map((turn) => turn.at));
+      }
+    }
+    yield* saveTracked;
+    yield* Effect.logInfo("openduet told a secretary about direct sub-session work", {
+      parent,
+      count: fresh.length,
+    });
+  });
+
   let unreportedCheckedAt = 0;
   const nudgeUnreported = Effect.fn("DuetHeartbeat.nudgeUnreported")(function* (now: number) {
     // Only the secretary each chat uses now; an earlier one's report would reach no one.
@@ -603,10 +658,18 @@ const make = Effect.gen(function* () {
       const session = yield* channels.sessionOf(channel.id);
       current.add(session === undefined ? channelThreadId(channel.id) : ThreadId.make(session));
     }
-    const ended = new Map<
-      ThreadId,
-      Array<{ readonly threadId: ThreadId; readonly at: number; readonly failed: boolean }>
-    >();
+    type Ended = { readonly threadId: ThreadId; readonly at: number; readonly failed: boolean };
+    // Turns the user started by typing in a session: the secretary should know, not report them.
+    type Talked = {
+      readonly threadId: ThreadId;
+      readonly turns: ReadonlyArray<{ readonly at: number; readonly text: string }>;
+    };
+    const byParent = new Map<ThreadId, { ended: Array<Ended>; talked: Array<Talked> }>();
+    const entry = (parent: ThreadId) => {
+      const found = byParent.get(parent) ?? { ended: [], talked: [] };
+      byParent.set(parent, found);
+      return found;
+    };
     for (const [threadId, task] of tracked) {
       if (!current.has(task.parent)) continue;
       if (now - task.trackedAt > Duration.toMillis(SWEEP_TRACKED_FOR)) continue;
@@ -628,16 +691,36 @@ const make = Effect.gen(function* () {
               : latest,
         undefined,
       );
-      if (last === undefined || last.completedAt === null) continue;
-      if (last.status !== "completed" && last.status !== "failed") continue;
-      const at = DateTime.toEpochMillis(last.completedAt);
-      if (now - at < Duration.toMillis(UNREPORTED_AFTER)) continue;
-      ended.set(task.parent, [
-        ...(ended.get(task.parent) ?? []),
-        { threadId, at, failed: last.status === "failed" },
-      ]);
+      if (
+        last !== undefined &&
+        last.completedAt !== null &&
+        (last.status === "completed" || last.status === "failed")
+      ) {
+        const at = DateTime.toEpochMillis(last.completedAt);
+        if (now - at >= Duration.toMillis(UNREPORTED_AFTER)) {
+          entry(task.parent).ended.push({ threadId, at, failed: last.status === "failed" });
+        }
+      }
+      if (runs.some((run) => ACTIVE.has(run.status))) continue;
+      const ends = new Map(
+        runs.flatMap((run) =>
+          run.completedAt === null ? [] : [[run.id, DateTime.toEpochMillis(run.completedAt)]],
+        ),
+      );
+      const turns = messages.filter(startedByUser).flatMap((message) => {
+        const at = message.runId === null ? undefined : ends.get(message.runId);
+        // Older talk is history; the secretary's own notes cover it.
+        return at === undefined || at <= task.directToldAt || now - at > DIRECT_RECENT_MS
+          ? []
+          : [{ at, text: message.text }];
+      });
+      const latest = Math.max(0, ...turns.map((turn) => turn.at));
+      // Only once the user has left the session for a while, so one note covers the whole talk.
+      if (turns.length > 0 && now - latest >= Duration.toMillis(DIRECT_QUIET_FOR)) {
+        entry(task.parent).talked.push({ threadId, turns });
+      }
     }
-    for (const [parent, sessions] of ended) {
+    for (const [parent, { ended: sessions, talked }] of byParent) {
       const { runs } = yield* threads.getThreadRecords(parent, ["runs"]);
       if (runs.some((run) => ACTIVE.has(run.status))) continue;
       // A secretary turn that finished after a session ended has read that end.
@@ -649,6 +732,7 @@ const make = Effect.gen(function* () {
             : [],
         ),
       );
+      yield* tellDirectWork(parent, talked);
       const missed = sessions.filter((session) => session.at > answeredAt);
       if (missed.length === 0) continue;
       const lines: Array<string> = [];

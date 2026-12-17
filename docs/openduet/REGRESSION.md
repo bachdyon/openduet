@@ -41,7 +41,18 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Tab Phiên: badge chỉ đếm phiên xong sau lần mở danh sách trước; "Gần đây" xếp theo lúc xong;
   nhãn giờ đọc tự nhiên; xin quyền ghi bằng tiếng Việt.
-- Nhắn thẳng vào phiên phụ nhiều lần: thư ký không báo lại kết quả cũ của phiên đó (không có tin "Lượt trước của bạn bị ngắt…" sau mỗi lượt bạn nhắn).
+- Nhắn thẳng vào phiên phụ nhiều lần (không qua thư ký):
+  - Thư ký không báo lại kết quả cũ của phiên đó; không có tin "Lượt trước của bạn bị ngắt…" sau
+    mỗi lượt bạn nhắn, và chat kênh không có báo cáo lặp cùng nội dung.
+  - Thư ký vẫn biết: khoảng 20 phút sau lượt cuối, đúng **một** câu ngắn ở kênh nói việc đang ở
+    bước nào (theo lượt mới nhất, không phải bước cũ), kèm khối Đề xuất mới thay đề xuất đã cũ.
+  - Còn đang nhắn với phiên (chưa đủ 20 phút) thì thư ký chưa lên tiếng; nhắn tiếp sau câu đó thì
+    lần sau chỉ nói về các lượt mới.
+  - Tab Việc và thẻ ở chat không còn hiện đề xuất hay kết quả của bước cũ.
+- Phiên phụ thư ký giao mà xong (hoặc lỗi) thật sự vẫn được báo đúng một lần; lượt do theo dõi
+  (monitor) hết hạn không sinh báo cáo mới.
+- Video trong báo cáo (dòng ảnh markdown trỏ tới .mp4/.mov/.webm) phát và tua được trên điện thoại,
+  kể cả qua Tailscale.
 
 ## Tab khác
 
