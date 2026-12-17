@@ -850,6 +850,8 @@ code {
 /* `.sheet > *` caps it at the full 440px; its 16px sides keep it in line with the messages. */
 .sheet > .running {
   max-width: calc(440px - 32px);
+  background: none;
+  box-shadow: none;
 }
 .sheet-foot {
   position: fixed;
