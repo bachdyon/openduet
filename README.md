@@ -4,7 +4,7 @@
 
 <h1 align="center">openduet</h1>
 
-<p align="center">An open-source secretary for your coding agents. Chat from your phone; it runs on your computer.</p>
+<p align="center">Talk to one secretary instead of ten coding agents.<br />Open source, runs on your computer, uses the subscriptions you already have.</p>
 
 > **Unofficial project.** openduet is an independent fork of the open-source
 > [T3 Code](https://github.com/pingdotgg/t3code) source code (MIT). It is **not** T3 Code, and it is
