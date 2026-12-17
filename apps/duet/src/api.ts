@@ -92,7 +92,11 @@ export interface ChannelState {
   readonly channels: ReadonlyArray<StoredChannel>;
   readonly hiddenProjects: ReadonlyArray<string>;
   readonly doneTodos: ReadonlyArray<string>;
-  readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly projects: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly workspaceRoot: string;
+  }>;
 }
 
 export async function fetchChannels(): Promise<ChannelState> {
@@ -108,6 +112,72 @@ const postJson = (url: string, body: unknown) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+
+export type AgentName = "claude" | "codex" | "cursor" | "grok";
+
+export const AGENT_LABEL: Record<AgentName, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  cursor: "Cursor",
+  grok: "Grok",
+};
+
+/** A session the user ran in another coding agent on this machine. */
+export interface AgentSession {
+  readonly id: string;
+  readonly agent: AgentName;
+  readonly cwd: string;
+  readonly root: string;
+  readonly title: string;
+  readonly lastAsk: string | null;
+  readonly lastAt: number;
+}
+
+export interface AgentProject {
+  readonly root: string;
+  readonly name: string;
+  readonly lastAt: number;
+  readonly sessions: number;
+  readonly agents: ReadonlyArray<AgentName>;
+}
+
+export interface AgentWork {
+  readonly sessions: ReadonlyArray<AgentSession>;
+  readonly projects: ReadonlyArray<AgentProject>;
+}
+
+export async function fetchAgentWork(): Promise<AgentWork> {
+  const response = await fetch("/api/duet/agent-work", { credentials: "same-origin" });
+  if (!response.ok) throw new Error("Không tải được việc ở agent khác");
+  return (await response.json()) as AgentWork;
+}
+
+export interface AgentSessionView {
+  readonly session: AgentSession;
+  /** The last turns, oldest first. */
+  readonly turns: ReadonlyArray<{
+    readonly role: "user" | "assistant";
+    readonly text: string;
+    readonly at: string | null;
+  }>;
+}
+
+export async function fetchAgentSession(id: string): Promise<AgentSessionView | null> {
+  const response = await fetch(`/api/duet/agent-session?id=${encodeURIComponent(id)}`, {
+    credentials: "same-origin",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Không đọc được phiên");
+  return (await response.json()) as AgentSessionView;
+}
+
+/** Makes a project of a folder the user works in with other agents. */
+export async function makeAgentProject(root: string): Promise<string> {
+  const response = await postJson("/api/duet/agent-project", { root });
+  if (!response.ok) throw new Error("Không tạo được dự án");
+  return ((await response.json()) as { projectId: string }).projectId;
+}
 
 export async function saveChannel(input: ChannelInput): Promise<StoredChannel> {
   const response = await postJson("/api/duet/channels/save", input);

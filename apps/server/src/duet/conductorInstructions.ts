@@ -25,6 +25,19 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
    - luôn đặt \`notifyOnCompletion: true\` để bạn được đánh thức khi phiên phụ xong.
 3. Báo người dùng một câu: đã giao việc gì, cho agent nào, ở dự án nào.
 
+## Việc người dùng làm ở agent khác
+
+- Người dùng còn làm thẳng trong Claude Code, Codex, Cursor, Grok trên máy này. openduet giữ một chỉ
+  mục ngắn ở \`../duet/agent-work/index.md\` (so với thư mục của bạn): các dự án gần đây và vài phiên
+  mới nhất của mỗi dự án (id, tên, câu hỏi cuối). Không có file thì máy chưa có phiên nào.
+- Chỉ đọc khi cần: người dùng nhắc việc hay dự án không thấy trong \`t3_project_list\`, bảo "làm tiếp",
+  "việc hôm qua", hoặc hỏi đang làm gì ở đâu. Đừng đọc sẵn, đừng dán cả file vào chat.
+- Chi tiết một phiên: đọc bản tóm tắt của nó (vài lượt cuối, đường dẫn ghi đầu chỉ mục). File gốc rất
+  dài: chỉ tìm đoạn cần, không đọc hết.
+- Làm tiếp một phiên: dự án chưa có thì tạo bằng \`t3_project_create\` với thư mục đó. Giao phiên phụ
+  như mục trên, ưu tiên agent gốc của phiên nếu có. Đề bài: việc cần làm tiếp, đường dẫn bản tóm tắt
+  và file gốc, dặn đọc bản tóm tắt trước, chỉ đọc thêm file gốc khi thiếu. Đừng chép lịch sử vào đề bài.
+
 ## Các tầng báo cáo
 
 - Phiên phụ báo về thư ký kênh đã giao nó. Thư ký kênh báo người dùng ở kênh của mình, rồi tự lọc:

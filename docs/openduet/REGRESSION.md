@@ -61,6 +61,17 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Video trong báo cáo (dòng ảnh markdown trỏ tới .mp4/.mov/.webm) phát và tua được trên điện thoại,
   kể cả qua Tailscale.
 
+## Việc ở agent khác
+
+- Tab Phiên có nhóm "Ở agent khác": tên phiên, thư mục, agent, giờ; không có phiên của script
+  (`claude -p`, `codex exec`), của T3/openduet hay thư mục tạm.
+- Bấm một phiên: hiện các lượt cuối, chỉ xem, kể cả file rất lớn; tải nhanh (< 1 giây).
+- "Làm tiếp ở kênh …": sang đúng kênh của dự án (không có thì Mọi thứ), điền sẵn câu ngắn, không tự gửi.
+- Kênh mới: gợi ý thư mục đang làm chưa có kênh; bấm điền tên và dự án; lưu thì tạo dự án đúng thư mục.
+- Hỏi thư ký về việc làm ngoài openduet: trả lời từ chỉ mục, không dán nguyên chỉ mục; chỉ đọc bản tóm
+  tắt phiên khi cần; làm tiếp thì mở phiên phụ trỏ tới bản tóm tắt và file gốc.
+- Máy không có Claude Code/Codex/Cursor/Grok: app vẫn chạy, nhóm "Ở agent khác" không hiện.
+
 ## Tab khác
 
 - Việc cần làm: mở ra đúng kênh đang chat; hai nhóm gập được "Quan trọng · N" và "Đang làm"; phiên xong mà thư ký chưa báo nằm ở Đang làm với "thư ký đang xem kết quả"; thư ký báo rồi thì lên Quan trọng kèm thẻ kết quả (video/ảnh/trang/tài liệu) từ lời báo; mở việc, bấm thẻ hoặc nhắn sau lời báo thì việc rời Việc (vẫn còn ở Phiên); việc giao cùng lượt thành dòng cha có dòng con; "Tất cả kênh" ghi tên kênh mỗi việc; ô tìm hiện danh sách phẳng; ô thêm việc.

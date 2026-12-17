@@ -36,7 +36,7 @@ const stored = {
   ],
   hiddenProjects: [],
   doneTodos: [],
-  projects: [{ id: VIDEO_PROJECT, title: "video-agent" }],
+  projects: [{ id: VIDEO_PROJECT, title: "video-agent", workspaceRoot: "/work/video-agent" }],
 };
 
 describe("channels", () => {

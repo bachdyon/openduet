@@ -54,6 +54,7 @@ export const SaveChannelInput = Schema.Struct({
 export interface DuetProjectChoice {
   readonly id: string;
   readonly title: string;
+  readonly workspaceRoot: string;
 }
 
 export class DuetChannels extends Context.Service<
@@ -114,7 +115,7 @@ const make = Effect.gen(function* () {
     Effect.map((shells) =>
       shells
         .filter((shell) => shell.archivedAt == null && shell.workspaceRoot !== homeRoot)
-        .map((shell) => ({ id: shell.id, title: shell.title })),
+        .map((shell) => ({ id: shell.id, title: shell.title, workspaceRoot: shell.workspaceRoot })),
     ),
     Effect.orElseSucceed((): ReadonlyArray<DuetProjectChoice> => []),
   );

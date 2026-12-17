@@ -2,9 +2,12 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
+  CommandId,
+  ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import { readTailscaleOwnerLogin } from "@t3tools/tailscale";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,6 +20,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { SAFE_IMAGE_FILE_EXTENSIONS } from "../imageMime.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { DuetAgentWork } from "./AgentWork.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
 import { channelMemoryFile, channelThreadId, ensureChannelSession } from "./Conductor.ts";
 import { channelRole, DuetHeartbeat } from "./Heartbeat.ts";
@@ -369,7 +373,75 @@ const signInRoute = HttpRouter.add(
   ),
 );
 
+const agentWorkRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/agent-work",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const work = yield* DuetAgentWork;
+      return HttpServerResponse.jsonUnsafe(yield* work.list);
+    }),
+  ),
+);
+
+const agentSessionRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/agent-session",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const id = new URL(request.url, "http://duet.invalid").searchParams.get("id");
+      if (id === null) return notFound();
+      const found = yield* (yield* DuetAgentWork).session(id);
+      return found === null ? notFound() : HttpServerResponse.jsonUnsafe(found);
+    }),
+  ),
+);
+
+// Makes a project of a folder the user works in elsewhere, so a channel and sessions can use it.
+// Only folders found in the user's own agent sessions, not any path a request names.
+const agentProjectRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/agent-project",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const { root } = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({ root: Schema.String }),
+      );
+      const { projects: found } = yield* (yield* DuetAgentWork).list;
+      const project = found.find((candidate) => candidate.root === root);
+      if (project === undefined) return notFound();
+      const projects = yield* ProjectService.ProjectService;
+      const random = yield* SecureRandom.SecureRandom;
+      const id = yield* random.uuidV4();
+      const result = yield* projects.bootstrap({
+        commandId: CommandId.make(`openduet:agent-project:${id}`),
+        projectId: ProjectId.make(id),
+        title: project.name,
+        workspaceRoot: project.root,
+      });
+      return HttpServerResponse.jsonUnsafe({
+        projectId: result.project.id,
+        title: result.project.title,
+      });
+    }).pipe(
+      Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest }),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("openduet could not make a project of a folder", { cause }).pipe(
+          Effect.as(HttpServerResponse.text("Không tạo được dự án", { status: 500 })),
+        ),
+      ),
+    ),
+  ),
+);
+
 export const routes = Layer.mergeAll(
+  agentWorkRoute,
+  agentSessionRoute,
+  agentProjectRoute,
   signInRoute,
   channelsRoute,
   channelSessionRoute,

@@ -11,6 +11,10 @@ import * as DateTime from "effect/DateTime";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
+  AGENT_LABEL,
+  type AgentProject,
+  type AgentSession,
+  type AgentWork,
   type ChannelInput,
   type ChannelState,
   currentPushState,
@@ -18,12 +22,15 @@ import {
   type DuetTask,
   type DuetTaskMessage,
   enablePush,
+  fetchAgentSession,
+  fetchAgentWork,
   fetchChannels,
   fetchProviders,
   fetchTaskMessages,
   fetchTasks,
   openChannelSession,
   type PushState,
+  makeAgentProject,
   removeChannel,
   saveChannel,
   setTodoDone,
@@ -145,6 +152,10 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   const farFromEnd = usePageFarFromEnd();
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  // Read when a screen that shows it opens, not polled: the server keeps it fresh.
+  const [agentWork, setAgentWork] = useState<AgentWork | null>(null);
+  const [agentOpen, setAgentOpen] = useState<AgentSession | null>(null);
+  const loadAgentWork = () => void fetchAgentWork().then(setAgentWork, () => undefined);
   const [outbox, setOutbox] = useState<ReadonlyArray<Outgoing>>([]);
   const [openTask, setOpenTaskState] = useState<string | null>(() =>
     sessionStorage.getItem("openduet.openTask"),
@@ -474,7 +485,22 @@ export function App() {
     );
   }
 
-  const sheetOpen = sessionsOpen || task !== null || channelSheet !== null;
+  const sheetOpen = sessionsOpen || task !== null || channelSheet !== null || agentOpen !== null;
+  /** The channel for a folder: the one on its project, else "Mọi thứ". */
+  const channelForRoot = (root: string) => {
+    const project = stored.projects.find((candidate) => candidate.workspaceRoot === root);
+    return (
+      channels.find((candidate) => project !== undefined && candidate.projectId === project.id)
+        ?.id ?? MAIN_CHANNEL_ID
+    );
+  };
+  const roots = new Set(
+    stored.projects
+      .filter((project) => channels.some((candidate) => candidate.projectId === project.id))
+      .map((project) => project.workspaceRoot),
+  );
+  // Folders the user works in elsewhere that no channel covers yet.
+  const suggested = (agentWork?.projects ?? []).filter((project) => !roots.has(project.root));
   return (
     <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
       <MessageMenu />
@@ -545,6 +571,8 @@ export function App() {
       {sessionsOpen ? (
         <SessionsSheet
           tasks={tasks}
+          elsewhere={agentWork?.sessions ?? null}
+          onOpenElsewhere={setAgentOpen}
           seen={seen}
           onClose={() => setSessionsOpen(false)}
           onOpen={openSession}
@@ -560,6 +588,7 @@ export function App() {
         <ChannelDialog
           channel={channelSheet === "edit" && channel.id !== MAIN_CHANNEL_ID ? channel : null}
           projects={stored.projects}
+          suggested={suggested}
           onClose={() => setChannelSheet(null)}
           onSave={(input) =>
             saveChannel(input).then((saved) => {
@@ -576,6 +605,28 @@ export function App() {
               setChannelSheet(null);
             })
           }
+        />
+      ) : null}
+      {agentOpen !== null ? (
+        <AgentSessionSheet
+          key={agentOpen.id}
+          session={agentOpen}
+          channelTitle={
+            channels.find((candidate) => candidate.id === channelForRoot(agentOpen.root))?.title ??
+            "Mọi thứ"
+          }
+          onBack={() => setAgentOpen(null)}
+          onContinue={() => {
+            const target = channelForRoot(agentOpen.root);
+            setAgentOpen(null);
+            setSessionsOpen(false);
+            setChannelKey(target);
+            setTab("chat");
+            setDrafts((current) => ({
+              ...current,
+              [target]: `Làm tiếp phiên ${AGENT_LABEL[agentOpen.agent]} "${agentOpen.title}": `,
+            }));
+          }}
         />
       ) : null}
       {task !== null ? (
@@ -643,6 +694,7 @@ export function App() {
               onClick={() => {
                 setOpenTask(null);
                 setSessionsOpen(true);
+                loadAgentWork();
                 // oxlint-disable-next-line effecttsgo/global-date -- a timestamp kept in the browser, outside an Effect runtime
                 const now = new Date().toISOString();
                 localStorage.setItem(LIST_SEEN_KEY, now);
@@ -698,6 +750,7 @@ export function App() {
             setOpenTask(null);
             setSessionsOpen(false);
             setChannelSheet("new");
+            loadAgentWork();
           }}
         >
           <span className="tile">
@@ -2796,6 +2849,9 @@ function MachineView(props: {
 
 function SessionsSheet(props: {
   readonly tasks: ReadonlyArray<DuetTask>;
+  /** Sessions the user ran in other agents, newest first; `null` until read. */
+  readonly elsewhere: ReadonlyArray<AgentSession> | null;
+  readonly onOpenElsewhere: (session: AgentSession) => void;
   readonly seen: Record<string, string>;
   readonly onClose: () => void;
   readonly onOpen: (threadId: string) => void;
@@ -2868,6 +2924,140 @@ function SessionsSheet(props: {
           </div>
         ),
       )}
+      {props.elsewhere !== null && props.elsewhere.length > 0 ? (
+        <div>
+          <h2>Ở agent khác</h2>
+          <div className="list">
+            {props.elsewhere.slice(0, ELSEWHERE_LISTED).map((session) => (
+              <button
+                key={session.id}
+                type="button"
+                className="row"
+                onClick={() => props.onOpenElsewhere(session)}
+              >
+                <span className="tile tone-sage">
+                  <Icon name="code" size={18} />
+                </span>
+                <span className="grow">
+                  <b className="ellipsis">{session.title}</b>
+                  <small className="ellipsis">
+                    {folderName(session.root)} · {AGENT_LABEL[session.agent]} ·{" "}
+                    {agoAt(session.lastAt)}
+                  </small>
+                </span>
+                <Icon name="chevron" size={18} />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+const ELSEWHERE_LISTED = 20;
+
+const folderName = (folder: string) => folder.split("/").findLast((part) => part !== "") ?? folder;
+
+// oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
+const agoAt = (ms: number) => ago(new Date(ms).toISOString());
+
+/** A session the user ran in another agent: its last turns, read-only, and a way to go on. */
+function AgentSessionSheet(props: {
+  readonly session: AgentSession;
+  /** Where "Làm tiếp" takes the user. */
+  readonly channelTitle: string;
+  readonly onBack: () => void;
+  readonly onContinue: () => void;
+}) {
+  const { session } = props;
+  const [turns, setTurns] = useState<ReadonlyArray<{
+    readonly role: "user" | "assistant";
+    readonly text: string;
+  }> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const sheetRef = useRef<HTMLElement>(null);
+  const read = () =>
+    fetchAgentSession(session.id).then(
+      (found) => setTurns(found?.turns ?? []),
+      () => setFailed(true),
+    );
+  // Reads the session once when the sheet opens; the sheet is keyed by it.
+  useEffect(() => {
+    let stopped = false;
+    fetchAgentSession(session.id).then(
+      (found) => {
+        if (!stopped) setTurns(found?.turns ?? []);
+      },
+      () => {
+        if (!stopped) setFailed(true);
+      },
+    );
+    return () => void (stopped = true);
+  }, [session.id]);
+  useEffect(() => {
+    if (turns !== null) toEnd(sheetRef.current);
+  }, [turns]);
+  return (
+    <section ref={sheetRef} className="sheet session" aria-label={session.title}>
+      <header className="detail-head">
+        <button type="button" className="icon-btn" aria-label="Quay lại" onClick={props.onBack}>
+          <Icon name="back" />
+        </button>
+        <span className="grow">
+          <b className="ellipsis">{session.title}</b>
+          <small>
+            <span>{AGENT_LABEL[session.agent]}</span>
+            <span className="muted">
+              · {folderName(session.root)} · {agoAt(session.lastAt)}
+            </span>
+          </small>
+        </span>
+      </header>
+      {failed ? (
+        <p className="empty">
+          Không đọc được phiên.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setFailed(false);
+              void read();
+            }}
+          >
+            Thử lại
+          </button>
+        </p>
+      ) : turns === null ? (
+        <p className="empty">Đang tải…</p>
+      ) : turns.length === 0 ? (
+        <p className="empty">Phiên này không còn trên máy.</p>
+      ) : (
+        <p className="origin">
+          <Icon name="code" size={15} />
+          Những lượt cuối, chỉ để xem
+        </p>
+      )}
+      {(turns ?? []).map((turn, index) =>
+        turn.role === "assistant" ? (
+          // oxlint-disable-next-line react/no-array-index-key -- turns have no id and never reorder
+          <div key={index} className="ai">
+            <div className="rt-body">
+              <RichText text={turn.text} />
+            </div>
+          </div>
+        ) : (
+          // oxlint-disable-next-line react/no-array-index-key -- turns have no id and never reorder
+          <div key={index} className="me">
+            <RichText text={turn.text} />
+          </div>
+        ),
+      )}
+      <div className="sheet-foot">
+        <button type="button" className="btn primary wide" onClick={props.onContinue}>
+          Làm tiếp ở kênh {props.channelTitle}
+        </button>
+      </div>
     </section>
   );
 }
@@ -3110,7 +3300,13 @@ function SessionSheet(props: {
 function ChannelDialog(props: {
   /** `null` creates a channel. */
   readonly channel: Channel | null;
-  readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  readonly projects: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly workspaceRoot: string;
+  }>;
+  /** Folders the user works in with other agents that no channel covers yet. */
+  readonly suggested: ReadonlyArray<AgentProject>;
   readonly onClose: () => void;
   readonly onSave: (input: ChannelInput) => Promise<void>;
   readonly onRemove: () => Promise<void>;
@@ -3133,16 +3329,31 @@ function ChannelDialog(props: {
       setError(cause instanceof Error ? cause.message : "Không lưu được kênh");
     });
   };
+  // A folder that is not a project yet is picked as `root:<folder>` and made one on save.
+  const known = (root: string) =>
+    props.projects.find((project) => project.workspaceRoot === root)?.id ?? `root:${root}`;
+  const fresh = props.suggested.filter(
+    (project) => !props.projects.some((known) => known.workspaceRoot === project.root),
+  );
+  const pick = (project: AgentProject) => {
+    setProjectId(known(project.root));
+    if (title.trim() === "" || props.suggested.some((other) => other.name === title)) {
+      setTitle(project.name);
+    }
+  };
   const save = () =>
-    run(() =>
-      props.onSave({
+    run(async () => {
+      const chosen = projectId.startsWith("root:")
+        ? await makeAgentProject(projectId.slice(5))
+        : projectId;
+      await props.onSave({
         ...(channel === null ? {} : { id: channel.id }),
         title,
         icon,
         purpose,
-        projectId: projectId === "" ? null : projectId,
-      }),
-    );
+        projectId: chosen === "" ? null : chosen,
+      });
+    });
   return (
     <div className="dialog-scrim" onClick={props.onClose}>
       <form
@@ -3156,6 +3367,23 @@ function ChannelDialog(props: {
         }}
       >
         <h2>{channel === null ? "Kênh mới" : "Sửa kênh"}</h2>
+        {channel === null && props.suggested.length > 0 ? (
+          <div className="agent-suggest">
+            <small>Dự án bạn đang làm ở agent khác</small>
+            <div className="agent-suggest-row">
+              {props.suggested.slice(0, 6).map((project) => (
+                <button
+                  key={project.root}
+                  type="button"
+                  className={`chip${projectId === known(project.root) ? " on" : ""}`}
+                  onClick={() => pick(project)}
+                >
+                  {project.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="icon-pick">
           <span className="tile huge bare">
             <HashMark tone={tone} size={64} />
@@ -3203,6 +3431,11 @@ function ChannelDialog(props: {
             {props.projects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.title}
+              </option>
+            ))}
+            {fresh.map((project) => (
+              <option key={project.root} value={`root:${project.root}`}>
+                {project.name} (thư mục ở agent khác)
               </option>
             ))}
           </select>

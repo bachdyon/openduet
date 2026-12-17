@@ -159,6 +159,11 @@ decision. You answer in a line or tap a button, and go back to your day.
   decisions, open items). A new session can start from that notebook or start clean. Longer-term
   memory is a small local search over past chats plus dated facts, in SQLite, picked by benchmark
   ([ADR-0004](.dev/adr/0004-tri-nho-lean2.md)).
+- **Work you do elsewhere.** openduet reads the sessions you run yourself in Claude Code, Codex,
+  Cursor and Grok on the same computer (read only, kept on your computer) and keeps a short index.
+  The secretary reads it only when you mention that work, and can pick a session up in a new
+  sub-session. The Sessions tab lists them too, and a new channel can start from a folder you
+  already work in ([ADR-0013](.dev/adr/0013-viec-o-agent-khac.md)).
 - **Built on T3 Code.** T3 Code already solved the hard part: wrapping many agent CLIs, long runs,
   worktrees, saved state. openduet keeps its server almost untouched and adds `duet/` on top, so
   upstream fixes keep flowing in.
