@@ -26,6 +26,16 @@ A secretary for coding agents that runs on your own computer. You only chat with
 (a PWA). It hands work to Claude Code, Codex, OpenCode and other agent CLIs, using the subscriptions you
 already pay for, follows them, asks you when they get stuck, asks for approvals, and reports back.
 
+**It works with** Claude Code, Codex, OpenCode, Cursor, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx,
+and any [ACP](https://agentclientprotocol.com) agent: every agent the T3 Code server it is built on can
+drive. If an agent is installed and signed in on your computer, the secretary can hand it work.
+
+- **The secretary** runs on Claude Code (Sonnet) when it is available, otherwise on your default agent.
+- **Each job** goes to the agent that fits it, chosen per job: Claude by default, Codex for small,
+  clear tasks, or whichever agent you ask for.
+- Tested mostly with Claude Code and Codex so far. The other agents come from the upstream server and
+  should work, but have not been tried with openduet.
+
 - Chat app: [`apps/duet`](apps/duet). Server side: [`apps/server/src/duet`](apps/server/src/duet).
 - Design (Vietnamese): [`docs/openduet/SPEC.md`](docs/openduet/SPEC.md) and the decisions in
   [`.dev/adr`](.dev/adr).
