@@ -33,23 +33,35 @@ already pay for, follows them, asks you when they get stuck, asks for approvals,
 
 ## Why
 
-Coding agents got good enough to work for an hour on their own. The way we use them did not keep up:
+**One person cannot hold too many conversations at once.** It has always been true of people: a
+manager with thirty direct reports spends the day answering messages and decides nothing well. Every
+open conversation costs attention, whether it needs you right now or not. That is why organizations
+have layers, and why busy people have a secretary or a chief of staff: one person who talks to
+everyone else, handles what they can, and brings you only what needs you, already summarized.
 
-- **You are the babysitter.** You sit at the computer, open a terminal per task, and keep checking
-  whether one of them is stuck on a question or waiting for an approval. Five agents running means five
-  windows to watch.
+Coding agents put every developer in that manager's chair. Each agent is another conversation: it needs
+a brief, asks questions, waits for approvals, reports back. One agent is fine. Five running at once is
+five conversations, and the limit is no longer the agents. It is you:
+
+- **You become the babysitter.** You open a terminal per task and keep checking which one is stuck on a
+  question or waiting for an approval. Most of the checking finds nothing, but you cannot stop checking.
 - **Only at your desk.** Agents keep working when you walk away, but you cannot. A question they ask at
   lunch waits until you are back, and the hour is lost.
-- **One vendor at a time.** Claude Code, Codex and the others each have their own app. You switch
-  between them, and none of them remembers what you decided in the other.
-- **What exists does not fit.** Claude Duet has the right idea (an agent that messages you first, in a
-  single chat), but it is closed and Claude-only. Desktop GUIs such as T3 Code are made for the desk.
-  Chat bots on Telegram send your code and conversations through someone else's servers. Hosted relays
-  cost their makers money for every user, so sooner or later someone has to pay.
+- **Scattered context.** Claude Code, Codex and the others each have their own app and their own
+  history. You switch between them, and none of them remembers what you decided in another.
 
-We wanted something that is open, works with any agent and the subscriptions you already have, lets you
-manage it all from a phone in a few taps, keeps everything on your own computer, and costs nobody
-anything to keep running. That is openduet.
+Adding more agents, or making each one smarter, does not fix this, because the bottleneck is how many
+conversations one person can follow. What fixes it is the old answer: **a single point of contact**.
+You talk to one secretary. The secretary talks to all the agents, keeps track of them, and comes to you
+only when you are actually needed.
+
+What exists does not quite do that. Claude Duet has the right shape (one chat, an agent that messages
+you first), but it is closed and Claude-only. Desktop GUIs such as T3 Code are made for the desk. Chat
+bots on Telegram send your code and conversations through someone else's servers. Hosted relays cost
+their makers money for every user, so sooner or later someone has to pay.
+
+So openduet is that secretary: open, working with any agent and the subscriptions you already have,
+reachable from your phone, keeping everything on your own computer, and costing nobody anything to run.
 
 ## The idea
 
