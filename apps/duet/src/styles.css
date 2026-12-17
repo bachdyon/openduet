@@ -461,19 +461,6 @@ code {
   color: var(--ink3);
   margin: 18px 0 0;
 }
-.godown {
-  position: fixed;
-  right: max(18px, calc(50% - 202px));
-  bottom: calc(160px + env(safe-area-inset-bottom));
-  z-index: 4;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--card);
-  box-shadow: var(--sh);
-  display: grid;
-  place-items: center;
-}
 
 /* bottom bar */
 .bottom {
@@ -1639,10 +1626,6 @@ code {
   display: grid;
   place-items: center;
   color: var(--ink2);
-}
-.godown {
-  right: auto;
-  left: max(18px, calc(50% - 202px));
 }
 
 .slink-card {

@@ -143,6 +143,7 @@ export function App() {
     setChannelKeyState(id);
   };
   const [drawer, setDrawer] = useState(false);
+  const farFromEnd = usePageFarFromEnd();
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [outbox, setOutbox] = useState<ReadonlyArray<Outgoing>>([]);
   const [openTask, setOpenTaskState] = useState<string | null>(() =>
@@ -616,6 +617,8 @@ export function App() {
               disabled={connection === null}
               onSend={sendChat}
               onUpload={connection?.upload}
+              // A jump, not a smooth scroll: pictures loading on the way would stop it short.
+              onDown={farFromEnd ? toPageEnd : undefined}
             />
           ) : null}
           <nav className="tabs">
@@ -1081,14 +1084,12 @@ function ChatView(props: {
       !carded.has(task.threadId) &&
       task.parent !== props.threadId,
   );
-  const [farFromEnd, setFarFromEnd] = useState(false);
   const stickRef = useRef(true);
 
   useEffect(() => {
     const onScroll = () => {
       const distance = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
       stickRef.current = distance < 160;
-      setFarFromEnd(distance > 400);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -1300,18 +1301,6 @@ function ChatView(props: {
         ))}
         <p className="disclaimer">openduet dùng AI và có thể mắc lỗi.</p>
       </main>
-      {farFromEnd ? (
-        <button
-          type="button"
-          className="godown"
-          aria-label="Xuống tin mới nhất"
-          onClick={() =>
-            window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" })
-          }
-        >
-          <Icon name="down" size={18} />
-        </button>
-      ) : null}
     </>
   );
 }
@@ -2886,6 +2875,18 @@ function SessionsSheet(props: {
 const PAGE = 30;
 
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+
+/** Whether the page is scrolled well up from its end, where a button back down helps. */
+function usePageFarFromEnd() {
+  const [far, setFar] = useState(false);
+  useEffect(() => {
+    const onScroll = () =>
+      setFar(document.documentElement.scrollHeight - window.innerHeight - window.scrollY > 400);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return far;
+}
 
 const toEnd = (element: HTMLElement | null) => element?.scrollTo({ top: element.scrollHeight });
 
