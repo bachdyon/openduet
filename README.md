@@ -31,14 +31,29 @@ already pay for, follows them, asks you when they get stuck, asks for approvals,
   [`.dev/adr`](.dev/adr).
 - Developing it (Vietnamese): [`docs/openduet/DEV.md`](docs/openduet/DEV.md).
 
-## The idea
+## Why
 
 Coding agents got good enough to work for an hour on their own. The way we use them did not keep up:
-you sit at the computer, open a terminal per task, switch between Claude Code and Codex, and keep
-checking whether one of them is stuck on a question. You become the agents' babysitter, and you can
-only do it at your desk.
 
-openduet turns that around. You talk to **one secretary**, from your phone, the way you would brief a
+- **You are the babysitter.** You sit at the computer, open a terminal per task, and keep checking
+  whether one of them is stuck on a question or waiting for an approval. Five agents running means five
+  windows to watch.
+- **Only at your desk.** Agents keep working when you walk away, but you cannot. A question they ask at
+  lunch waits until you are back, and the hour is lost.
+- **One vendor at a time.** Claude Code, Codex and the others each have their own app. You switch
+  between them, and none of them remembers what you decided in the other.
+- **What exists does not fit.** Claude Duet has the right idea (an agent that messages you first, in a
+  single chat), but it is closed and Claude-only. Desktop GUIs such as T3 Code are made for the desk.
+  Chat bots on Telegram send your code and conversations through someone else's servers. Hosted relays
+  cost their makers money for every user, so sooner or later someone has to pay.
+
+We wanted something that is open, works with any agent and the subscriptions you already have, lets you
+manage it all from a phone in a few taps, keeps everything on your own computer, and costs nobody
+anything to keep running. That is openduet.
+
+## The idea
+
+openduet turns the babysitting around. You talk to **one secretary**, from your phone, the way you would brief a
 person. The secretary breaks the request into jobs, picks an agent for each, writes the brief, starts
 it, keeps an eye on it, and **messages you first**: when a job is done, when it broke, when it needs a
 decision. You answer in a line or tap a button, and go back to your day.
