@@ -1316,34 +1316,55 @@ const isRecent = (at: number, within: number) =>
   // oxlint-disable-next-line effecttsgo/global-date -- a display check computed in render, outside an Effect runtime
   Date.now() - at < within;
 
-// Three dots of falling size orbiting their center, turned a notch at a time from a timer rather
-// than by a CSS animation, which would repaint every frame.
-// Three dots on the corners of a triangle; every step each one hops to the next corner, sliding
-// there with a short CSS transition, so they trade places rather than spin.
-const SPOTS = [
-  [9, 3.2],
-  [14.2, 12.4],
-  [3.8, 12.4],
+// Stepped from a timer with a short CSS transition, rather than a CSS animation that would
+// repaint every frame. Corners of a 2×2 grid, then three spots on a line.
+const TL = [4.5, 4.5];
+const TR = [13.5, 4.5];
+const BL = [4.5, 13.5];
+const BR = [13.5, 13.5];
+const L = [3, 9];
+const M = [9, 9];
+const R = [15, 9];
+/**
+ * Where each of the four dots sits at each step: four dots swap across a diagonal, the other
+ * diagonal, then both at once; then three dots on a line swap pairs; then back. A dot at `null`
+ * hides inside the middle one.
+ */
+const STEPS: ReadonlyArray<ReadonlyArray<ReadonlyArray<number> | null>> = [
+  [TL, TR, BL, BR],
+  [BR, TR, BL, TL],
+  [BR, BL, TR, TL],
+  [TL, TR, BL, BR],
+  [L, M, R, null],
+  [M, L, R, null],
+  [R, L, M, null],
+  [L, R, M, null],
+];
+const DOTS = [
+  { id: "a", size: 2.3 },
+  { id: "b", size: 1.7 },
+  { id: "c", size: 2 },
+  { id: "d", size: 1.7 },
 ] as const;
-const DOT_SIZES = [2.6, 1.9, 1.3] as const;
 
 function Spark() {
   const [step, setStep] = useState(0);
   useEffect(() => {
     // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
-    const timer = setInterval(() => setStep((current) => (current + 1) % 3), 420);
+    const timer = setInterval(() => setStep((current) => (current + 1) % STEPS.length), 460);
     return () => clearInterval(timer);
   }, []);
   return (
     <svg className="spark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      {DOT_SIZES.map((size, dot) => {
-        const [x, y] = SPOTS[(dot + step) % 3]!;
+      {DOTS.map(({ id, size }, dot) => {
+        const spot = STEPS[step]![dot] ?? null;
+        const [x, y] = spot ?? M;
         return (
           <circle
-            key={size}
+            key={id}
             r={size}
             fill="currentColor"
-            style={{ transform: `translate(${x}px, ${y}px)` }}
+            style={{ transform: `translate(${x}px, ${y}px)`, opacity: spot === null ? 0 : 1 }}
           />
         );
       })}
