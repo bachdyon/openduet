@@ -25,6 +25,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Chat
 
+- Mở app, tải lại, hoặc đổi kênh (kể cả khi kênh trước đang cuộn lên): nằm ở đáy, kể cả kênh
+  nhiều ảnh/video tải muộn.
 - Enter xuống dòng, chỉ nút gửi mới gửi; nút ↻ giữ nháp của đúng kênh.
 - Tin vừa gửi hiện ngay, không lặp khi server trả về; không lộ `[Kênh …]`.
 - Đính kèm nhiều tệp: một hàng ô vuông; ảnh lỗi tự tải lại, rồi "Chạm để tải lại".

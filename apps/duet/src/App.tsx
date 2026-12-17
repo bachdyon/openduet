@@ -479,6 +479,7 @@ export function App() {
       <MessageMenu />
       {tab === "chat" ? (
         <ChatView
+          key={channel.id}
           channel={channel}
           threadId={threadId}
           messages={messages}
@@ -1110,9 +1111,7 @@ function ChatView(props: {
   const contentKey = `${replying}:${awaiting}:${props.outgoing.length}:${channel.id}:${items.length}:${items.at(-1)?.id}:${waiting.length}:${props.questions.length}:${running.length}`;
   // Follows new content to the end of the feed unless the user scrolled up to read.
   useEffect(() => {
-    if (contentKey !== "" && stickRef.current) {
-      window.scrollTo({ top: document.documentElement.scrollHeight });
-    }
+    if (contentKey !== "" && stickRef.current) toPageEnd();
   }, [contentKey]);
 
   // A reply opens with its sub-session's line unless the reply before it was about the same one.
@@ -1193,7 +1192,12 @@ function ChatView(props: {
           />
         )}
       </TopBar>
-      <main className="feed">
+      <main
+        className="feed"
+        // Pictures and videos grow the feed as they load, after the scroll to its end.
+        onLoadCapture={() => stickRef.current && toPageEnd()}
+        onLoadedMetadataCapture={() => stickRef.current && toPageEnd()}
+      >
         {items.length === 0 && props.status === "online" ? (
           <p className="empty">
             {isMain
@@ -2880,6 +2884,8 @@ function SessionsSheet(props: {
 }
 
 const PAGE = 30;
+
+const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
 const toEnd = (element: HTMLElement | null) => element?.scrollTo({ top: element.scrollHeight });
 
