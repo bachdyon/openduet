@@ -94,6 +94,9 @@ const isProviderNotice = (message: {
   message.notification !== null &&
   message.creationSource === "provider";
 
+const startedByUser = (message: { readonly role: string; readonly createdBy?: string }) =>
+  message.role === "user" && message.createdBy === "user";
+
 export interface DuetTaskMessage {
   readonly id: string;
   readonly role: "user" | "assistant";
@@ -609,11 +612,16 @@ const make = Effect.gen(function* () {
       if (now - task.trackedAt > Duration.toMillis(SWEEP_TRACKED_FOR)) continue;
       const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
       const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
-      const noticeRuns = new Set(messages.filter(isProviderNotice).map((message) => message.runId));
-      // A run a monitor ending started produced no new result, so it is not an end to report.
+      // A run a monitor ending started produced no new result, and one the user started by typing in
+      // the session itself was read by the user there: neither is an end to report.
+      const quietRuns = new Set(
+        messages
+          .filter((message) => isProviderNotice(message) || startedByUser(message))
+          .map((message) => message.runId),
+      );
       const last = runs.reduce<OrchestrationV2Run | undefined>(
         (latest, run) =>
-          noticeRuns.has(run.id)
+          quietRuns.has(run.id)
             ? latest
             : latest === undefined || run.ordinal > latest.ordinal
               ? run

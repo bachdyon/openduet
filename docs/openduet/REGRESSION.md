@@ -41,6 +41,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Tab Phiên: badge chỉ đếm phiên xong sau lần mở danh sách trước; "Gần đây" xếp theo lúc xong;
   nhãn giờ đọc tự nhiên; xin quyền ghi bằng tiếng Việt.
+- Nhắn thẳng vào phiên phụ nhiều lần: thư ký không báo lại kết quả cũ của phiên đó (không có tin "Lượt trước của bạn bị ngắt…" sau mỗi lượt bạn nhắn).
 
 ## Tab khác
 
