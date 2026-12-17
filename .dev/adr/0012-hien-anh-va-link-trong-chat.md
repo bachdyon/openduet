@@ -16,7 +16,8 @@ không bấm được link (ví dụ link bfile).
 2. **Ảnh hiện ngay trong chat**, ở tin của thư ký và trong phiên phụ, với cả hai cách agent hay viết:
    - dòng ảnh markdown `![mô tả](/đường/dẫn.png)` (hoặc link ảnh `https`);
    - khung code chỉ chứa đường dẫn tuyệt đối tới file ảnh, như `` `/…/layout_A.png` ``.
-     Bấm vào ảnh mở ảnh to ở tab mới.
+     Bấm vào ảnh mở ảnh to ngay trong app (nút ✕, chạm ra ngoài, Esc hoặc nút
+     lùi để đóng; nút tiến mở lại); Ctrl/Cmd+bấm vẫn mở tab mới.
 3. **Ảnh và video trên máy đi qua route `/api/duet/media?path=…`** của server, cùng phiên đăng nhập với app.
    Chỉ phục vụ khi đường dẫn thật (sau khi giải symlink) là file ảnh (png, jpg, gif, webp, avif, bmp,
    heic, tiff, ico; **không SVG**, vì SVG chạy được script trên cùng origin) và nằm trong thư mục gốc của

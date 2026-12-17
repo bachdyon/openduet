@@ -504,6 +504,7 @@ export function App() {
   return (
     <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
       <MessageMenu />
+      <ImageViewer />
       {tab === "chat" ? (
         <ChatView
           key={channel.id}
@@ -831,6 +832,57 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 const HOLD_MS = 450;
+
+const PICTURE_LINKS = "a.rt-img, a.me-image, a.work-result.shot";
+const shownPicture = (): string | null => {
+  const state: unknown = history.state;
+  return typeof state === "object" && state !== null && "picture" in state
+    ? String(state.picture)
+    : null;
+};
+
+/**
+ * A tapped picture opens over the app, not in a new tab an installed app cannot leave easily.
+ * It is a history entry, so Back (phone gesture, mouse button) closes it and Forward reopens it.
+ */
+function ImageViewer() {
+  const [src, setSrc] = useState(shownPicture);
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const link = event.target instanceof Element ? event.target.closest(PICTURE_LINKS) : null;
+      const picture = link?.querySelector("img")?.currentSrc;
+      if (picture === undefined || picture === "") return;
+      event.preventDefault();
+      history.pushState({ picture }, "");
+      setSrc(picture);
+    };
+    const onPop = () => setSrc(shownPicture());
+    document.addEventListener("click", onClick, true);
+    addEventListener("popstate", onPop);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      removeEventListener("popstate", onPop);
+    };
+  }, []);
+  useEffect(() => {
+    if (src === null) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") history.back();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [src]);
+  if (src === null) return null;
+  return (
+    <div className="viewer" role="dialog" aria-label="Xem ảnh" onClick={() => history.back()}>
+      <img src={src} alt="" onClick={(event) => event.stopPropagation()} />
+      <button type="button" className="viewer-close" aria-label="Đóng ảnh">
+        <Icon name="close" size={22} />
+      </button>
+    </div>
+  );
+}
 
 /**
  * Holding a message opens Sao chép / Chọn văn bản. One listener on the document serves every
