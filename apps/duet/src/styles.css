@@ -858,6 +858,10 @@ code {
   background: linear-gradient(transparent, var(--bg) 26px);
   max-width: none;
 }
+/* Not capped by `.sheet > *`: on a wide screen the cards behind it would show at its sides. */
+.sheet > .sheet-foot {
+  max-width: none;
+}
 .sheet-foot > * {
   max-width: 412px;
   margin-left: auto;
