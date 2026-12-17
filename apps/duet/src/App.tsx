@@ -1602,6 +1602,14 @@ const takeChatDrafts = (): Record<string, string> => {
   return drafts;
 };
 
+/** A pasted file under a name of its own, so several pasted pictures stay apart. */
+const named = (file: File, index: number) => {
+  if (file.name !== "" && file.name !== "image.png") return file;
+  const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
+  const stamp = file.lastModified.toString(36);
+  return new File([file], `anh-dan-${stamp}-${index + 1}.${ext}`, { type: file.type });
+};
+
 /** The badge on an attachment: its extension, as the Claude app shows it. */
 const fileKind = (name: string) => {
   const dot = name.lastIndexOf(".");
@@ -1744,7 +1752,7 @@ function Composer(props: {
   const [tall, setTall] = useState(() => props.draft.includes("\n"));
   const uploading = files.some((file) => file.attachment === null && !file.failed);
   const ready = files.flatMap((file) => (file.attachment === null ? [] : [file.attachment]));
-  const pick = (list: FileList | null) => {
+  const pick = (list: Iterable<File> | null) => {
     setPicking(false);
     const upload = props.onUpload;
     if (list === null || upload === undefined) return;
@@ -1920,6 +1928,16 @@ function Composer(props: {
           placeholder={props.placeholder}
           // Enter only breaks the line; sending is the button, as on a phone keyboard.
           enterKeyHint="enter"
+          onPaste={(event) => {
+            const pasted = [...event.clipboardData.items].flatMap((item) => {
+              const file = item.kind === "file" ? item.getAsFile() : null;
+              return file === null ? [] : [file];
+            });
+            if (pasted.length === 0 || props.onUpload === undefined) return;
+            // Pasted pictures come without names, or all as "image.png".
+            event.preventDefault();
+            pick(pasted.map((file, index) => named(file, index)));
+          }}
           onKeyDown={(event) => {
             // On a computer keyboard, Ctrl/Cmd+Enter sends.
             if (
