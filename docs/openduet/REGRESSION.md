@@ -41,6 +41,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Mở phiên có nhiều ảnh/video, hoặc nhắn vào phiên: tự cuộn xuống cuối, dòng "đang làm" không bị
   khung soạn tin che; cuộn lên đọc thì không bị kéo xuống khi có tin mới.
+- Phiên dài: mở ra chỉ vẽ 30 tin cuối; cuộn gần đầu thì hiện thêm, chỗ đang đọc không nhảy;
+  hết tin cũ thì thấy dòng "Thư ký giao lúc…". Cuộn lên xa thì có nút ↓ bên trái, bấm là xuống
+  tận cuối (kể cả khi ảnh đang tải), rồi nút tự ẩn.
 - Tab Phiên: badge chỉ đếm phiên xong sau lần mở danh sách trước; "Gần đây" xếp theo lúc xong;
   nhãn giờ đọc tự nhiên; xin quyền ghi bằng tiếng Việt.
 - Nhắn thẳng vào phiên phụ nhiều lần (không qua thư ký):

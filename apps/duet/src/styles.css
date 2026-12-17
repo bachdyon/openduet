@@ -1624,6 +1624,11 @@ code {
   bottom: calc(100% + 12px);
   pointer-events: none;
 }
+.tool-down {
+  position: absolute;
+  left: 6px;
+  bottom: calc(100% + 12px);
+}
 .tool-round {
   pointer-events: auto;
   width: 44px;

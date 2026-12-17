@@ -8,7 +8,7 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   type ChannelInput,
@@ -1664,6 +1664,8 @@ function Composer(props: {
   readonly onSend: (text: string, attachments: ReadonlyArray<ChatAttachment>) => Promise<void>;
   /** Given where files may go with a message: photos, videos and other files. */
   readonly onUpload?: ((file: File) => Promise<ChatAttachment>) | undefined;
+  /** Given while the reader is far from the end: a button back down to it. */
+  readonly onDown?: (() => void) | undefined;
 }) {
   const [error, setError] = useState<string | null>(null);
   // Sends still going after a couple of seconds; a quick send shows nothing, so nothing shifts.
@@ -1763,6 +1765,16 @@ function Composer(props: {
           <Icon name="refresh" size={19} />
         </button>
       </div>
+      {props.onDown !== undefined ? (
+        <button
+          type="button"
+          className="tool-round tool-down"
+          aria-label="Xuống tin mới nhất"
+          onClick={props.onDown}
+        >
+          <Icon name="down" size={18} />
+        </button>
+      ) : null}
       {props.note !== undefined ? <p className="note">{props.note}</p> : null}
       {error ? <p className="note error">{error}</p> : null}
       {slow > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
@@ -2846,6 +2858,8 @@ function SessionsSheet(props: {
   );
 }
 
+const PAGE = 30;
+
 const toEnd = (element: HTMLElement | null) => element?.scrollTo({ top: element.scrollHeight });
 
 /** The last conversation read for each sub-session, shown at once when it is opened again. */
@@ -2914,6 +2928,20 @@ function SessionSheet(props: {
   }
   const sheetRef = useRef<HTMLElement>(null);
   const stickRef = useRef(true);
+  const [farFromEnd, setFarFromEnd] = useState(false);
+  // Only the latest messages are drawn; scrolling near the top draws older ones.
+  const [shown, setShown] = useState(PAGE);
+  const visible = rest.slice(-shown);
+  const hidden = rest.length - visible.length;
+  // How far the reader was from the bottom before older messages were drawn above them.
+  const keepRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (shown > PAGE && sheet !== null && keepRef.current !== null) {
+      sheet.scrollTop = sheet.scrollHeight - keepRef.current;
+      keepRef.current = null;
+    }
+  }, [shown]);
   const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}`;
   // Follows new content to the end, so the running line is not left under the composer,
   // unless the user scrolled up to read.
@@ -2930,7 +2958,13 @@ function SessionSheet(props: {
       onLoadedMetadataCapture={() => stickRef.current && toEnd(sheetRef.current)}
       onScroll={(event) => {
         const sheet = event.currentTarget;
-        stickRef.current = sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop < 160;
+        const distance = sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop;
+        stickRef.current = distance < 160;
+        setFarFromEnd(distance > 400);
+        if (sheet.scrollTop < 400 && hidden > 0 && keepRef.current === null) {
+          keepRef.current = sheet.scrollHeight - sheet.scrollTop;
+          setShown((count) => count + PAGE);
+        }
       }}
     >
       <header className="detail-head">
@@ -2956,7 +2990,7 @@ function SessionSheet(props: {
       ) : messages === null ? (
         <p className="empty">Đang tải…</p>
       ) : null}
-      {brief !== undefined ? (
+      {brief !== undefined && hidden === 0 ? (
         <>
           <p className="origin">
             <Icon name="reply" size={15} />
@@ -2967,7 +3001,8 @@ function SessionSheet(props: {
           </div>
         </>
       ) : null}
-      {rest.map((message) =>
+      {hidden > 0 ? <p className="origin">Cuộn lên để xem tin cũ hơn</p> : null}
+      {visible.map((message) =>
         message.resumes !== undefined ? (
           <p key={message.id} className="origin">
             <Icon name="refresh" size={15} />
@@ -3017,6 +3052,15 @@ function SessionSheet(props: {
           draft={draft}
           setDraft={setDraft}
           placeholder={`Nhắn ${providerName(task.provider)}`}
+          onDown={
+            farFromEnd
+              ? () => {
+                  // A jump, not a smooth scroll: pictures loading on the way would stop it short.
+                  stickRef.current = true;
+                  toEnd(sheetRef.current);
+                }
+              : undefined
+          }
           disabled={props.connection === null}
           onSend={(text, attachments) => {
             if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
