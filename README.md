@@ -31,6 +31,62 @@ already pay for, follows them, asks you when they get stuck, asks for approvals,
   [`.dev/adr`](.dev/adr).
 - Developing it (Vietnamese): [`docs/openduet/DEV.md`](docs/openduet/DEV.md).
 
+## The idea
+
+Coding agents got good enough to work for an hour on their own. The way we use them did not keep up:
+you sit at the computer, open a terminal per task, switch between Claude Code and Codex, and keep
+checking whether one of them is stuck on a question. You become the agents' babysitter, and you can
+only do it at your desk.
+
+openduet turns that around. You talk to **one secretary**, from your phone, the way you would brief a
+person. The secretary breaks the request into jobs, picks an agent for each, writes the brief, starts
+it, keeps an eye on it, and **messages you first**: when a job is done, when it broke, when it needs a
+decision. You answer in a line or tap a button, and go back to your day.
+
+### Principles
+
+- **Only a chat.** One conversation per channel, messages with buttons (Approve / Reject / View), push
+  notifications. No IDE, no diff viewer, no terminal on the phone. The secretary shows results in
+  words, pictures and links; the detail is there when you open the computer.
+- **Your machine, your subscriptions.** Everything runs on your own computer and drives the agent CLIs
+  you already pay for and are signed in to. Your code and chats never leave it, except to the agents
+  themselves.
+- **Costs the maintainer nothing to run.** No accounts, no cloud, no relay. Tailscale connects the
+  phone to the computer, and the computer sends Web Push itself. So it can be free for everyone, for
+  as long as anyone uses it.
+- **Little to install.** One command on the computer, Tailscale on both sides, then "Add to Home
+  screen". No app store.
+- **Memory is the product.** A secretary that forgets what you decided last week is useless. Memory is
+  measured with evals before it changes, not tuned by feel.
+
+### How it works
+
+- **Secretary and sub-sessions.** The secretary never edits code itself. Each job runs in its own
+  sub-session (a Claude Code, Codex, … session in the right project), and its result comes back to the
+  secretary, which reports to you. Small follow-ups go back to the session that already has the
+  context instead of starting over.
+- **Channels.** You group work into channels (a project, a topic), each with its own secretary.
+  Reports climb in layers: a sub-session reports to its channel, and the channel's secretary only
+  raises what really matters to the main "Everything" channel. Your attention goes where it is needed.
+- **One list of what needs you.** Each secretary keeps the full list of open suggestions and
+  questions at the end of its message, so a side question never wipes out what is waiting for you.
+- **Memory.** Each channel keeps a short notebook the secretary writes after real work (goals,
+  decisions, open items). A new session can start from that notebook or start clean. Longer-term
+  memory is a small local search over past chats plus dated facts, in SQLite, picked by benchmark
+  ([ADR-0004](.dev/adr/0004-tri-nho-lean2.md)).
+- **Built on T3 Code.** T3 Code already solved the hard part: wrapping many agent CLIs, long runs,
+  worktrees, saved state. openduet keeps its server almost untouched and adds `duet/` on top, so
+  upstream fixes keep flowing in.
+
+The reasoning behind each choice is in the decision records in [`.dev/adr`](.dev/adr) (Vietnamese).
+
+### What's next
+
+- A way in without Tailscale (peer-to-peer WebRTC, with public Nostr relays to find each other), still
+  with no server to run.
+- Windows and Linux.
+- Clean up the leftover T3 branding in the upstream apps this repo does not use.
+
 ## Install
 
 openduet runs on the computer that does the work (macOS is the only platform tested) and you use it
