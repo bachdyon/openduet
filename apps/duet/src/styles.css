@@ -840,6 +840,17 @@ code {
   background: none;
   box-shadow: none;
 }
+/* Their own margins beat `.sheet > *` centering; these keep them in the messages' column. */
+.sheet > .origin {
+  max-width: none;
+  margin-left: max(18px, calc(50% - 202px));
+  margin-right: max(18px, calc(50% - 202px));
+}
+.sheet > .donebar {
+  max-width: none;
+  margin-left: max(16px, calc(50% - 204px));
+  margin-right: max(16px, calc(50% - 204px));
+}
 .sheet-foot {
   position: fixed;
   left: 0;
