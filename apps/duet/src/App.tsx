@@ -2846,6 +2846,8 @@ function SessionsSheet(props: {
   );
 }
 
+const toEnd = (element: HTMLElement | null) => element?.scrollTo({ top: element.scrollHeight });
+
 /** The last conversation read for each sub-session, shown at once when it is opened again. */
 const seenMessages = new Map<string, ReadonlyArray<DuetTaskMessage>>();
 
@@ -2910,8 +2912,27 @@ function SessionSheet(props: {
     }
     rest.push(message);
   }
+  const sheetRef = useRef<HTMLElement>(null);
+  const stickRef = useRef(true);
+  const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}`;
+  // Follows new content to the end, so the running line is not left under the composer,
+  // unless the user scrolled up to read.
+  useEffect(() => {
+    if (contentKey !== "" && stickRef.current) toEnd(sheetRef.current);
+  }, [contentKey]);
   return (
-    <section className="sheet session" aria-label={task.title}>
+    <section
+      ref={sheetRef}
+      className="sheet session"
+      aria-label={task.title}
+      // Pictures and videos grow the page as they load, after the scroll above.
+      onLoadCapture={() => stickRef.current && toEnd(sheetRef.current)}
+      onLoadedMetadataCapture={() => stickRef.current && toEnd(sheetRef.current)}
+      onScroll={(event) => {
+        const sheet = event.currentTarget;
+        stickRef.current = sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop < 160;
+      }}
+    >
       <header className="detail-head">
         <button type="button" className="icon-btn" aria-label="Quay lại" onClick={props.onBack}>
           <Icon name="back" />
@@ -2997,16 +3018,16 @@ function SessionSheet(props: {
           setDraft={setDraft}
           placeholder={`Nhắn ${providerName(task.provider)}`}
           disabled={props.connection === null}
-          onSend={(text, attachments) =>
-            props.connection === null
-              ? Promise.reject(new Error("Chưa kết nối"))
-              : props.connection.send(
-                  text === "" ? ATTACHMENTS_ONLY : text,
-                  live,
-                  task.threadId,
-                  attachments,
-                )
-          }
+          onSend={(text, attachments) => {
+            if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
+            stickRef.current = true;
+            return props.connection.send(
+              text === "" ? ATTACHMENTS_ONLY : text,
+              live,
+              task.threadId,
+              attachments,
+            );
+          }}
           onUpload={props.connection?.upload}
         />
       </div>
