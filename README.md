@@ -55,13 +55,61 @@ conversations one person can follow. What fixes it is the old answer: **a single
 You talk to one secretary. The secretary talks to all the agents, keeps track of them, and comes to you
 only when you are actually needed.
 
-What exists does not quite do that. Claude Duet has the right shape (one chat, an agent that messages
-you first), but it is closed and Claude-only. Desktop GUIs such as T3 Code are made for the desk. Chat
-bots on Telegram send your code and conversations through someone else's servers. Hosted relays cost
-their makers money for every user, so sooner or later someone has to pay.
+### What exists, and why it is not enough
 
-So openduet is that secretary: open, working with any agent and the subscriptions you already have,
-reachable from your phone, keeping everything on your own computer, and costing nobody anything to run.
+The big labs saw the same problem and built the same kind of secretary. As of December 2026:
+
+**Claude Duet (Anthropic).** The closest thing to the idea: one chat, an agent that messages you
+first, a morning brief and check-ins. But:
+
+- **It spends the same quota as your coding.** Duet has no allowance of its own. It draws on the same
+  usage limits as the rest of Claude and Claude Code, and its proactive background work (brief,
+  check-ins) counts toward your weekly limit. The secretary and the agents doing the real work compete
+  for one budget.
+- **Past the limit, you pay per use.** When the limit is reached, the brief and check-ins stop, and
+  other work keeps going only if you have turned on paid usage credits. The launch offer of $500 of Duet
+  usage a week is temporary (until January 8, 2027) and does not cover the Claude Code sessions Duet
+  starts. Pricing after that has not been announced. In practice, heavy use means Max ($100–$200 a month)
+  plus credits.
+- **Claude only.** It starts Claude projects, Cowork tasks and Claude Code sessions. It cannot hand work
+  to Codex or any other agent, and it cannot use a subscription you already pay for elsewhere.
+- **Runs in Anthropic's cloud.** Duet works on its own virtual machine in the cloud. Your code and
+  conversations go there, and reaching your own computer is a separate opt-in.
+- **Not everywhere, not open.** Not available in the EU, the UK or Switzerland at launch, and closed
+  source.
+
+**ChatGPT dots (OpenAI).** The same model from the other side: each "dot" is an agent with its own
+cloud computer and browser.
+
+- **A paid ChatGPT plan is required** (Plus, rolling out gradually, or Pro, Business, Enterprise), and
+  usage terms per plan are still being set after the launch period.
+- **Work it delegates spends your normal allowance.** Tasks a dot hands to ChatGPT Work or Codex use
+  those tools' usual limits, so again the secretary and the coding share one budget.
+- **OpenAI only, in OpenAI's cloud, closed source.** It cannot drive Claude Code or other agents.
+
+**Everything else.** Desktop GUIs such as T3 Code or Conductor manage many agents well, but they are
+made for the desk, and they do not message you first. Chat bots on Telegram or Slack send your code and
+conversations through someone else's servers. Self-hosted relays and tunnels cost their makers money
+for every user, so sooner or later someone has to pay.
+
+So the pattern is the same everywhere: the secretary is tied to one vendor, runs in that vendor's cloud,
+and is billed on top of (or out of) the subscription you bought for coding.
+
+openduet is that secretary, built the other way around:
+
+- **No new bill.** It runs the agent CLIs you are already signed in to (Claude Code, Codex, OpenCode,
+  …) on the subscriptions you already pay for. There is no openduet plan and no credits to buy. The
+  secretary itself is an agent session too, so it does use some of your quota, but you choose which
+  agent and model it runs on, and a small model is enough for a secretary.
+- **Any agent, mixed.** One job can go to Claude Code and the next to Codex, chosen per job. When one
+  vendor's limit runs out, work moves to another.
+- **On your computer.** The secretary, the agents, the code and the memory stay on your machine. The
+  phone talks to it directly over your own Tailscale network.
+- **Open and free to run.** MIT-licensed, and there is no server of ours in the middle, so it costs
+  nobody anything to keep it running.
+
+Prices and terms above come from public reports at the time of writing and change often; check
+Anthropic's and OpenAI's own pages for the current ones.
 
 ## The idea
 
