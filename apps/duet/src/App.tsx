@@ -3332,6 +3332,12 @@ function SessionSheet(props: {
           Xong {ago(task.completedAt)} · thư ký đã đọc và báo bạn
         </p>
       ) : null}
+      {messages !== null && task.status === "failed" ? (
+        <p className="donebar failbar">
+          <Icon name="alert" size={18} />
+          {task.failure ?? "Lượt chạy gặp lỗi. Nhắn một tin để thử lại."}
+        </p>
+      ) : null}
       <ApprovalCard task={task} onDecide={props.onDecide} />
       <div className="sheet-foot">
         <Composer

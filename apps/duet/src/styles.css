@@ -846,6 +846,17 @@ code {
   margin-left: max(18px, calc(50% - 202px));
   margin-right: max(18px, calc(50% - 202px));
 }
+.donebar.failbar {
+  align-items: flex-start;
+  background: var(--clay-bg);
+  color: var(--bad);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.donebar.failbar svg {
+  flex: none;
+  margin-top: 1px;
+}
 .sheet > .donebar {
   max-width: none;
   margin-left: max(16px, calc(50% - 204px));

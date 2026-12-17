@@ -17,6 +17,8 @@ export interface DuetTask {
   /** When the secretary sent it more work after launching it. */
   readonly followUps?: ReadonlyArray<string>;
   readonly completedAt: string | null;
+  /** Why the last run failed; `null` unless the status is `failed`. */
+  readonly failure: string | null;
   readonly approval: {
     readonly requestId: string;
     readonly kind: string;

@@ -18,6 +18,7 @@ const task = (overrides: Partial<DuetTask>): DuetTask => ({
   stuck: false,
   startedAt: "2026-12-15T10:00:00.000Z",
   completedAt: null,
+  failure: null,
   approval: null,
   ...overrides,
 });

@@ -7,6 +7,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { readTailscaleOwnerLogin } from "@t3tools/tailscale";
+import * as NodeOS from "node:os";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -121,7 +122,8 @@ const taskMessagesRoute = HttpRouter.add(
 );
 
 // Agents show pictures and videos as markdown images of files on this machine; the phone gets them
-// here. Only media, and only inside a project folder: no SVG, which could run script on this origin.
+// here. Only media, and only inside a project folder or the folder where Codex keeps the pictures
+// it draws: no SVG, which could run script on this origin.
 const IMAGE_EXTENSIONS = new Set([...SAFE_IMAGE_FILE_EXTENSIONS].filter((ext) => ext !== ".svg"));
 const VIDEO_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -159,8 +161,12 @@ const mediaRoute = HttpRouter.add(
       const projects = yield* ProjectService.ProjectService;
       const shells = yield* projects.listShells().pipe(Effect.orElseSucceed(() => []));
       const roots: Array<string> = [];
-      for (const shell of shells) {
-        const root = yield* fs.realPath(shell.workspaceRoot).pipe(Effect.orElseSucceed(() => null));
+      const folders = [
+        ...shells.map((shell) => shell.workspaceRoot),
+        path.join(NodeOS.homedir(), ".codex", "generated_images"),
+      ];
+      for (const folder of folders) {
+        const root = yield* fs.realPath(folder).pipe(Effect.orElseSucceed(() => null));
         if (root !== null) roots.push(root);
       }
       const inside = roots.some((root) => {

@@ -1,7 +1,7 @@
 // A small reader for the markdown agents write: paragraphs, headings, lists, tables, quotes, code
 // blocks, `code`, **bold** and *italic*.
 // Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { mediaSrc, VIDEO_FILE } from "./result.ts";
 
@@ -13,6 +13,17 @@ const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
 const Video = (props: { readonly src: string }) => (
   <video className="rt-video" src={props.src} controls playsInline preload="metadata" />
 );
+
+// A picture the server will not give (outside any project, gone) is left out, not an empty gap.
+function Picture(props: { readonly src: string; readonly alt: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <a className="rt-img" href={props.src} target="_blank" rel="noreferrer">
+      <img src={props.src} alt={props.alt} loading="lazy" onError={() => setBroken(true)} />
+    </a>
+  );
+}
 
 const link = (key: number, href: string, label: string) => (
   <a key={key} className="rt-link" href={href} target="_blank" rel="noreferrer">
@@ -37,11 +48,7 @@ function inline(text: string): ReactNode[] {
     } else if (part.startsWith("`") && part.endsWith("`") && IMAGE_PATH.test(part.slice(1, -1))) {
       // A picture named by its path is shown, since the phone cannot open the path.
       const src = mediaSrc(part.slice(1, -1));
-      nodes.push(
-        <a key={at} className="rt-img" href={src} target="_blank" rel="noreferrer">
-          <img src={src} alt={part.slice(1, -1).split("/").at(-1) ?? ""} loading="lazy" />
-        </a>,
-      );
+      nodes.push(<Picture key={at} src={src} alt={part.slice(1, -1).split("/").at(-1) ?? ""} />);
     } else if (part.startsWith("`") && part.endsWith("`")) {
       nodes.push(<code key={at}>{part.slice(1, -1)}</code>);
     } else if (part.startsWith("**") && part.endsWith("**")) {
@@ -63,7 +70,8 @@ const HEADING = /^\s*#{1,6}\s+/;
 const QUOTE = /^\s*>\s?/;
 const IMAGE_PATH = /^(?:file:\/\/)?\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
 const VIDEO_PATH = /^(?:file:\/\/)?\/\S+\.(?:mp4|m4v|mov|webm)$/i;
-const IMAGE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
+// The target may be in angle brackets, as markdown allows for paths with spaces.
+const IMAGE = /^\s*!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))\)\s*$/;
 
 const FENCE = /^\s*(```|~~~)/;
 
@@ -117,7 +125,7 @@ function parse(text: string): Block[] {
     }
     const image = IMAGE.exec(line);
     if (image !== null) {
-      const target = image[2]!;
+      const target = (image[2] ?? image[3])!;
       blocks.push(
         VIDEO_FILE.test(target.split(/[?#]/)[0]!)
           ? { kind: "video", at: lineAt, src: mediaSrc(target) }
@@ -182,17 +190,7 @@ export function RichText(props: { readonly text: string }) {
           case "video":
             return <Video key={block.at} src={block.src} />;
           case "img":
-            return (
-              <a
-                key={block.at}
-                className="rt-img"
-                href={block.src}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <img src={block.src} alt={block.alt} loading="lazy" />
-              </a>
-            );
+            return <Picture key={block.at} src={block.src} alt={block.alt} />;
           case "quote":
             return (
               <blockquote key={block.at} className="rt-quote">

@@ -32,6 +32,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Đính kèm nhiều tệp: một hàng ô vuông; ảnh lỗi tự tải lại, rồi "Chạm để tải lại".
 - Bấm ảnh (trong tin, phiên phụ, kết quả việc): mở to trong app, không ra tab mới; ✕, chạm nền, Esc,
   nút lùi (vuốt lùi, chuột) đều đóng; nút tiến mở lại; chạm vào ảnh không đóng.
+- Ảnh viết dạng `![](</đường dẫn.png>)` và ảnh Codex tự vẽ (`~/.codex/generated_images`) hiện được;
+  ảnh không tải được thì ẩn, không để khoảng trống.
 - Dán một hoặc nhiều ảnh vào ô nhắn (chat chính và phiên phụ): lên khay như ảnh chọn từ máy, không dán chữ lạ.
 - Ảnh và video của agent (dòng ảnh markdown hoặc đường dẫn trong `code`): ảnh hiện ngay, video thành trình phát, chạy và tua được trên điện thoại; file ngoài thư mục dự án không hiện.
 - Nút micro cạnh nút Gửi: nói tiếng Việt thì chữ hiện vào ô nhập và nối tiếp chữ đang có; không viết hoa đầu mỗi cụm (trừ tên riêng, chữ viết tắt); bấm lại hoặc Gửi thì dừng.
@@ -41,6 +43,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   danh sách "Cần bạn quyết" trong tin.
 
 ## Phiên phụ
+
+- Phiên lỗi vì Codex đang mở cuộc đó ở app khác: hiện đúng lý do, không tự gửi "làm tiếp… lỗi kết nối";
+  đóng ở app kia thì tin đang chờ tự gửi lại.
 
 - Mở từ chat hoặc tab Phiên; mạng lỗi thì báo và có Thử lại, không kẹt "Đang tải…".
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.

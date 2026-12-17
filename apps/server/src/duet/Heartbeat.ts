@@ -49,6 +49,10 @@ const CONTINUE_DELAY = Duration.seconds(5);
 const CONTINUE_PREFIX = "openduet:continue:";
 const CONTINUE_TEXT =
   "[openduet] Lượt trước bị ngắt giữa chừng do lỗi kết nối tới model. Đoạn bạn đang viết lúc bị ngắt không tới người dùng: đừng cho rằng họ đã đọc bảng, danh sách hay kết quả nào không có trong chat. Làm tiếp từ chỗ dừng, rồi viết lại đầy đủ những gì cần báo, kể cả phần đã viết trước khi bị ngắt. Lệnh nào làm thay đổi trạng thái thì kiểm tra xem nó đã chạy hay đang chạy chưa trước khi chạy lại.";
+// Codex lets one client write to a conversation; another app holding it is no connection error.
+const HELD_ELSEWHERE = /open in another Codex client|already has an active writer/i;
+const HELD_ELSEWHERE_TEXT =
+  "Codex đang mở cuộc này ở một app khác (như ChatGPT/Codex trên Mac). Đóng cuộc đó ở app kia, openduet sẽ tự gửi lại tin đang chờ.";
 const SWEEP_TRACKED_FOR = Duration.days(3);
 // A sub-session's end reaches its secretary as a queued message, which a secretary run cut off by a
 // server restart never reads. An end the secretary has not answered this long after is sent again.
@@ -79,6 +83,8 @@ export interface DuetTask {
   /** When the secretary sent this session more work after launching it. */
   readonly followUps: ReadonlyArray<string>;
   readonly completedAt: string | null;
+  /** Why the last run failed, for the user; `null` unless the status is `failed`. */
+  readonly failure: string | null;
   readonly approval: {
     readonly requestId: RuntimeRequestId;
     readonly kind: string;
@@ -299,6 +305,20 @@ const make = Effect.gen(function* () {
   const resumesAt = new Map<ThreadId, Array<number>>();
   const resumeNotified = new Set<ThreadId>();
   const interruptedByUs = new Set<string>();
+  const heldElsewhereNotified = new Set<ThreadId>();
+
+  const failureOf = (threadId: ThreadId, runId: string) =>
+    threads.getThreadRecords(threadId, ["turnItems"]).pipe(
+      Effect.map(({ turnItems }) => {
+        const item = turnItems.findLast(
+          (candidate) => candidate.type === "error" && candidate.runId === runId,
+        );
+        return item?.type === "error" ? item.failure.message : null;
+      }),
+      Effect.orElseSucceed(() => null),
+    );
+  const failureText = (message: string) =>
+    HELD_ELSEWHERE.test(message) ? HELD_ELSEWHERE_TEXT : clip(message, 300);
 
   const isWatched = (threadId: ThreadId) => isConductorThread(threadId) || tracked.has(threadId);
   const nameOf = (threadId: ThreadId) =>
@@ -356,6 +376,24 @@ const make = Effect.gen(function* () {
     const cut =
       run.status === "failed" || (run.status === "interrupted" && interruptedByUs.has(run.id));
     if (!cut) return;
+    // A run that never started cut nothing off; the held-queue retry sends it again.
+    if (run.status === "failed" && run.startedAt === null) {
+      const failure = yield* failureOf(threadId, run.id);
+      if (failure === null || !HELD_ELSEWHERE.test(failure)) return;
+      if (heldElsewhereNotified.has(threadId)) return;
+      heldElsewhereNotified.add(threadId);
+      yield* notify(
+        {
+          title: "openduet",
+          body: `${yield* nameOf(threadId)}: ${HELD_ELSEWHERE_TEXT}`,
+          tag: `held:${threadId}`,
+          urgency: "high",
+        },
+        true,
+        scope,
+      );
+      return;
+    }
     if (run.userMessageId.startsWith(CONTINUE_PREFIX)) {
       yield* notify(
         {
@@ -408,6 +446,7 @@ const make = Effect.gen(function* () {
     if (run.status === "completed") {
       resumesAt.delete(threadId);
       resumeNotified.delete(threadId);
+      heldElsewhereNotified.delete(threadId);
     }
     yield* continueCutRun(threadId, run, scope);
     yield* resumeHeldQueue(threadId, scope);
@@ -877,6 +916,13 @@ const make = Effect.gen(function* () {
           detail: detail === null ? null : clip(detail, 300),
         };
       }
+      let failure: string | null = null;
+      if (shell.status === "failed") {
+        const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+        const last = runs.findLast((run) => run.status === "failed");
+        const message = last === undefined ? null : yield* failureOf(threadId, last.id);
+        failure = message === null ? null : failureText(message);
+      }
       result.push({
         threadId,
         parent: entry.parent,
@@ -902,6 +948,7 @@ const make = Effect.gen(function* () {
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
         followUps: entry.followUps.map((at) => DateTime.formatIso(DateTime.makeUnsafe(at))),
         completedAt: completedAt === null ? null : DateTime.formatIso(completedAt),
+        failure,
         approval,
       });
     }
