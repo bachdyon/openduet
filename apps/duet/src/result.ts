@@ -13,22 +13,29 @@ const WEB_LINK = /https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?]/g;
 const VIDEO_NAME = /[\w.-]+\.(?:mp4|mov|webm)\b/i;
 const DOC_NAME = /[\w.-]+\.(?:md|html|pdf|docx?|xlsx?|pptx?|csv)\b/i;
 
-/** A file on this machine comes through the server, which serves images in project folders only. */
-export const imageSrc = (target: string) =>
+export const VIDEO_FILE = /\.(?:mp4|m4v|mov|webm)$/i;
+const ABSOLUTE_VIDEO = /(?:file:\/\/)?(\/[^\s`'"()<>[\]]+\.(?:mp4|m4v|mov|webm))(?![\w.])/i;
+
+/** A file on this machine comes through the server, which serves media in project folders only. */
+export const mediaSrc = (target: string) =>
   /^https?:\/\//.test(target)
     ? target
-    : `/api/duet/image?path=${encodeURIComponent(target.replace(/^file:\/\//, ""))}`;
+    : `/api/duet/media?path=${encodeURIComponent(target.replace(/^file:\/\//, ""))}`;
 
 export function findResult(text: string): TaskResult | null {
   const image = ABSOLUTE_IMAGE.exec(text)?.[1];
   if (image !== undefined) {
-    return { kind: "image", src: imageSrc(image), name: image.split("/").at(-1) ?? "" };
+    return { kind: "image", src: mediaSrc(image), name: image.split("/").at(-1) ?? "" };
   }
   const links = [...text.matchAll(WEB_LINK)].map((match) => match[0]);
   const video = VIDEO_NAME.exec(text)?.[0];
   // bfile shares a file as /v/<id>, a page that plays it.
   const player = links.find((href) => /\/v\/[\w-]+/.test(href));
   if (player !== undefined) return { kind: "video", href: player, name: video ?? "Video" };
+  const local = ABSOLUTE_VIDEO.exec(text)?.[1];
+  if (local !== undefined) {
+    return { kind: "video", href: mediaSrc(local), name: local.split("/").at(-1) ?? "Video" };
+  }
   const page = links.find((href) => !IMAGE_FILE.test(href.split(/[?#]/)[0]!));
   if (page !== undefined) {
     return { kind: "link", href: page, name: page.replace(/^https?:\/\//, "").split(/[/?#]/)[0]! };

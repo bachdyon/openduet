@@ -1806,6 +1806,14 @@ code {
   border-radius: 14px;
   background: var(--line2);
 }
+.rt-video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  margin: 10px 0;
+  border-radius: 14px;
+  background: #000;
+}
 .composer:has(.attach):not(.tall) {
   padding-left: 8px;
 }

@@ -17,10 +17,13 @@ không bấm được link (ví dụ link bfile).
    - dòng ảnh markdown `![mô tả](/đường/dẫn.png)` (hoặc link ảnh `https`);
    - khung code chỉ chứa đường dẫn tuyệt đối tới file ảnh, như `` `/…/layout_A.png` ``.
      Bấm vào ảnh mở ảnh to ở tab mới.
-3. **Ảnh trên máy đi qua route `/api/duet/image?path=…`** của server, cùng phiên đăng nhập với app.
+3. **Ảnh và video trên máy đi qua route `/api/duet/media?path=…`** của server, cùng phiên đăng nhập với app.
    Chỉ phục vụ khi đường dẫn thật (sau khi giải symlink) là file ảnh (png, jpg, gif, webp, avif, bmp,
    heic, tiff, ico; **không SVG**, vì SVG chạy được script trên cùng origin) và nằm trong thư mục gốc của
    một dự án đã đăng ký. Ngoài các điều kiện đó trả 404.
+   Video (mp4, m4v, mov, webm) cũng qua route này, có trả theo khoảng byte (Range) để điện thoại phát
+   và tua được; agent hay chèn video bằng dòng ảnh markdown, nên dòng đó với file video hiện thành
+   trình phát ngay trong chat.
 4. Thư ký được dặn: ảnh cần người dùng xem thì chèn bằng dòng ảnh markdown; ảnh tổng nhiều phần thì chèn
    thêm các ảnh lớn riêng.
 

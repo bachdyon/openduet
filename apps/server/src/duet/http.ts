@@ -116,13 +116,31 @@ const taskMessagesRoute = HttpRouter.add(
   ),
 );
 
-// Agents show pictures as markdown images of files on this machine; the phone gets them here.
-// Only images, and only inside a project folder: no SVG, which could run script on this origin.
+// Agents show pictures and videos as markdown images of files on this machine; the phone gets them
+// here. Only media, and only inside a project folder: no SVG, which could run script on this origin.
 const IMAGE_EXTENSIONS = new Set([...SAFE_IMAGE_FILE_EXTENSIONS].filter((ext) => ext !== ".svg"));
+const VIDEO_TYPES: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+};
+const isMedia = (ext: string) => IMAGE_EXTENSIONS.has(ext) || ext in VIDEO_TYPES;
+const imageType = (ext: string) =>
+  `image/${ext === "jpg" ? "jpeg" : ext === "ico" ? "x-icon" : ext === "tif" ? "tiff" : ext}`;
 
-const imageRoute = HttpRouter.add(
+// Phones only play and seek a video when the server answers byte ranges.
+const byteRange = (header: string | undefined, size: number) => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null || (match[1] === "" && match[2] === "")) return null;
+  const start = match[1] === "" ? Math.max(0, size - Number(match[2])) : Number(match[1]);
+  const end = match[1] === "" || match[2] === "" ? size - 1 : Math.min(Number(match[2]), size - 1);
+  return start <= end && start < size ? { start, end } : "unsatisfiable";
+};
+
+const mediaRoute = HttpRouter.add(
   "GET",
-  "/api/duet/image",
+  "/api/duet/media",
   authorized(
     AuthOrchestrationReadScope,
     Effect.gen(function* () {
@@ -130,12 +148,10 @@ const imageRoute = HttpRouter.add(
       const asked = new URL(request.url, "http://duet.invalid").searchParams.get("path");
       const path = yield* Path.Path;
       if (asked === null || !path.isAbsolute(asked)) return notFound();
-      if (!IMAGE_EXTENSIONS.has(path.extname(asked).toLowerCase())) return notFound();
+      if (!isMedia(path.extname(asked).toLowerCase())) return notFound();
       const fs = yield* FileSystem.FileSystem;
       const real = yield* fs.realPath(asked).pipe(Effect.orElseSucceed(() => null));
-      if (real === null || !IMAGE_EXTENSIONS.has(path.extname(real).toLowerCase())) {
-        return notFound();
-      }
+      if (real === null || !isMedia(path.extname(real).toLowerCase())) return notFound();
       const projects = yield* ProjectService.ProjectService;
       const shells = yield* projects.listShells().pipe(Effect.orElseSucceed(() => []));
       const roots: Array<string> = [];
@@ -148,10 +164,39 @@ const imageRoute = HttpRouter.add(
         return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
       });
       if (!inside) return notFound();
-      const ext = path.extname(real).toLowerCase().slice(1);
+      const ext = path.extname(real).toLowerCase();
+      const headers = { "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" };
+      const video = VIDEO_TYPES[ext];
+      if (video === undefined) {
+        return yield* HttpServerResponse.file(real, {
+          contentType: imageType(ext.slice(1)),
+          headers,
+        }).pipe(Effect.orElseSucceed(notFound));
+      }
+      const info = yield* fs.stat(real).pipe(Effect.orElseSucceed(() => null));
+      if (info === null) return notFound();
+      const size = Number(info.size);
+      const range = byteRange(request.headers["range"], size);
+      if (range === "unsatisfiable") {
+        return HttpServerResponse.empty({
+          status: 416,
+          headers: { ...headers, "Content-Range": `bytes */${size}` },
+        });
+      }
       return yield* HttpServerResponse.file(real, {
-        contentType: `image/${ext === "jpg" ? "jpeg" : ext === "ico" ? "x-icon" : ext === "tif" ? "tiff" : ext}`,
-        headers: { "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" },
+        contentType: video,
+        ...(range === null
+          ? { headers: { ...headers, "Accept-Ranges": "bytes" } }
+          : {
+              status: 206,
+              offset: range.start,
+              bytesToRead: range.end - range.start + 1,
+              headers: {
+                ...headers,
+                "Accept-Ranges": "bytes",
+                "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
+              },
+            }),
       }).pipe(Effect.orElseSucceed(notFound));
     }),
   ),
@@ -337,5 +382,5 @@ export const routes = Layer.mergeAll(
   tasksRoute,
   taskMessagesRoute,
   machineRoute,
-  imageRoute,
+  mediaRoute,
 );

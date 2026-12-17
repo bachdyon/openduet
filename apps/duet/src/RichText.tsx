@@ -3,11 +3,16 @@
 // Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
 import type { ReactNode } from "react";
 
-import { imageSrc } from "./result.ts";
+import { mediaSrc, VIDEO_FILE } from "./result.ts";
 
 const INLINE =
   /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
 const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
+
+// Agents also write videos as markdown images; they play in place, like pictures show in place.
+const Video = (props: { readonly src: string }) => (
+  <video className="rt-video" src={props.src} controls playsInline preload="metadata" />
+);
 
 const link = (key: number, href: string, label: string) => (
   <a key={key} className="rt-link" href={href} target="_blank" rel="noreferrer">
@@ -27,9 +32,11 @@ function inline(text: string): ReactNode[] {
       nodes.push(link(at, md[2]!, md[1]!));
     } else if (/^https?:\/\//.test(part)) {
       nodes.push(link(at, part, part));
+    } else if (part.startsWith("`") && part.endsWith("`") && VIDEO_PATH.test(part.slice(1, -1))) {
+      nodes.push(<Video key={at} src={mediaSrc(part.slice(1, -1))} />);
     } else if (part.startsWith("`") && part.endsWith("`") && IMAGE_PATH.test(part.slice(1, -1))) {
       // A picture named by its path is shown, since the phone cannot open the path.
-      const src = imageSrc(part.slice(1, -1));
+      const src = mediaSrc(part.slice(1, -1));
       nodes.push(
         <a key={at} className="rt-img" href={src} target="_blank" rel="noreferrer">
           <img src={src} alt={part.slice(1, -1).split("/").at(-1) ?? ""} loading="lazy" />
@@ -55,6 +62,7 @@ const HEADING = /^\s*#{1,6}\s+/;
 
 const QUOTE = /^\s*>\s?/;
 const IMAGE_PATH = /^(?:file:\/\/)?\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
+const VIDEO_PATH = /^(?:file:\/\/)?\/\S+\.(?:mp4|m4v|mov|webm)$/i;
 const IMAGE = /^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
 const FENCE = /^\s*(```|~~~)/;
@@ -62,6 +70,7 @@ const FENCE = /^\s*(```|~~~)/;
 type Block =
   | { readonly kind: "p" | "h"; readonly at: number; readonly text: string }
   | { readonly kind: "img"; readonly at: number; readonly alt: string; readonly src: string }
+  | { readonly kind: "video"; readonly at: number; readonly src: string }
   // Raw lines: a quote is read again as markdown, code is shown as is.
   | { readonly kind: "quote" | "code"; readonly at: number; lines: Array<string> }
   | {
@@ -108,7 +117,12 @@ function parse(text: string): Block[] {
     }
     const image = IMAGE.exec(line);
     if (image !== null) {
-      blocks.push({ kind: "img", at: lineAt, alt: image[1]!, src: imageSrc(image[2]!) });
+      const target = image[2]!;
+      blocks.push(
+        VIDEO_FILE.test(target.split(/[?#]/)[0]!)
+          ? { kind: "video", at: lineAt, src: mediaSrc(target) }
+          : { kind: "img", at: lineAt, alt: image[1]!, src: mediaSrc(target) },
+      );
       continue;
     }
     if (QUOTE.test(line)) {
@@ -165,6 +179,8 @@ export function RichText(props: { readonly text: string }) {
     <>
       {parse(props.text).map((block) => {
         switch (block.kind) {
+          case "video":
+            return <Video key={block.at} src={block.src} />;
           case "img":
             return (
               <a
