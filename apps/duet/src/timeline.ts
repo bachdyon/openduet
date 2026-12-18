@@ -356,7 +356,7 @@ export function buildTodos(
 // sub-session was interrupted on purpose (by the user or the secretary), so it is not an error.
 export const TASK_STATUS: Record<DuetTask["status"], string> = {
   running: "Đang làm",
-  waiting: "Đang làm",
+  waiting: "Chờ bạn",
   idle: "Đang làm",
   done: "Đã xong",
   failed: "Gặp lỗi",

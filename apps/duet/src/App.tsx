@@ -3576,6 +3576,12 @@ function SessionSheet(props: {
             ))}
         </div>
       ) : null}
+      {messages !== null && task.status === "waiting" && task.approval === null ? (
+        <p className="donebar">
+          <Icon name="reply" size={18} />
+          {`${providerName(task.provider)} đang chờ bạn trả lời`}
+        </p>
+      ) : null}
       {messages !== null && task.status === "done" ? (
         <p className="donebar">
           <Icon name="check" size={18} />
@@ -3592,7 +3598,7 @@ function SessionSheet(props: {
       <div className="sheet-foot">
         <Composer
           note={
-            live
+            task.status === "running"
               ? `${providerName(task.provider)} đang làm: bấm gửi để chen vào lượt này, giữ 2 giây để xếp hàng chờ lượt xong.`
               : `Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`
           }
@@ -3610,7 +3616,7 @@ function SessionSheet(props: {
               : undefined
           }
           disabled={props.connection === null}
-          holdToQueue={live}
+          holdToQueue={task.status === "running"}
           onSend={(text, attachments, held) => {
             if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
             stickRef.current = true;
