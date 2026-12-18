@@ -25,8 +25,16 @@ function Picture(props: { readonly src: string; readonly alt: string }) {
   );
 }
 
+// A signed bfile download link makes the phone save the file and snap back to the app; its viewer
+// page, same id and signature, plays it instead.
+const BFILE_DOWNLOAD = /^(https?:\/\/[^/]+)\/d\/([\w-]+)(?:\/[^?#]*)?(\?[^#]*\bsig=[^#]*)$/;
+const viewable = (href: string) => {
+  const bfile = BFILE_DOWNLOAD.exec(href);
+  return bfile === null ? href : `${bfile[1]}/v/${bfile[2]}${bfile[3]}`;
+};
+
 const link = (key: number, href: string, label: string) => (
-  <a key={key} className="rt-link" href={href} target="_blank" rel="noreferrer">
+  <a key={key} className="rt-link" href={viewable(href)} target="_blank" rel="noreferrer">
     {label}
   </a>
 );
