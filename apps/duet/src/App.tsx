@@ -3499,7 +3499,10 @@ function SessionSheet(props: {
           <p className="queue-head">Chờ lượt này xong mới gửi</p>
           {queued.map((message) => (
             <div key={message.id} className="queued">
-              <span className="grow queued-text">{message.text}</span>
+              <span className="grow queued-text">
+                {message.fromAgent ? <b className="queued-from">Thư ký gửi: </b> : null}
+                {message.fromAgent ? message.text.replace(/^Thư ký báo:\s*/, "") : message.text}
+              </span>
               <button
                 type="button"
                 className="queued-cancel"

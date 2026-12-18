@@ -2351,3 +2351,7 @@ button.link {
   width: 20px;
   height: 20px;
 }
+.queued-from {
+  font-weight: 600;
+  color: var(--ink2);
+}
