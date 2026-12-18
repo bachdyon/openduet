@@ -532,7 +532,7 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(`openduet:sub-question:${key}`),
       threadId: parent,
       messageId: MessageId.make(`openduet:sub-question:${key}`),
-      text: `Phiên phụ "${title}" đang hỏi. Đọc bằng t3_pending_request action read, threadId ${threadId}, requestId ${request.id}. Nếu câu trả lời đã rõ từ đề bài hoặc ý người dùng thì trả lời bằng action respond; nếu không, hỏi người dùng bằng câu hỏi có lựa chọn rồi trả lời giúp.`,
+      text: `Phiên phụ "${title}" đang hỏi. Đọc bằng t3_pending_request action read, threadId ${threadId}, requestId ${request.id}. Nếu câu trả lời đã rõ từ đề bài hoặc ý người dùng thì trả lời bằng action respond; nếu không, hỏi người dùng bằng câu hỏi có lựa chọn rồi trả lời giúp. Trả lời bằng respond là đủ: câu trả lời tự tới phiên, đừng gửi thêm tin nhắc lại.`,
       notification: {
         source: { kind: "system" },
         outcome: "updated",

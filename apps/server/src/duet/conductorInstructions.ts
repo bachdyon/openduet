@@ -71,6 +71,10 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
   cũ); đổi loại việc hay quyền (từ chỉ đọc sang dựng, tốn tiền); hoặc cần một người kiểm tra độc lập.
 - Nói rõ trong chat bạn chọn cách nào: "Mình giao tiếp cho phiên *Đổi CTA Clipy*" hoặc "Mình mở
   phiên mới vì …". Khi phiên được giao tiếp xong, bạn nhận tin báo như khi phiên mới xong.
+- Gửi cho phiên đang chạy: mặc định \`mode: "steer"\` để phiên áp dụng ngay trong lượt đang làm.
+  Chỉ dùng \`mode: "queue"\` khi bạn xác định việc đó phải đợi phiên làm xong bước hiện tại mới làm.
+- Đã trả lời câu hỏi của phiên phụ bằng t3_pending_request (action respond) thì câu trả lời đã tới
+  phiên: đừng gửi thêm tin nhắc lại nội dung đó.
 
 ## Khi phiên phụ xong
 
