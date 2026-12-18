@@ -933,8 +933,9 @@ const make = Effect.gen(function* () {
         projectTitle: yield* projectTitle(shell.projectId),
         provider: driverOf.get(shell.providerInstanceId) ?? shell.providerInstanceId,
         createdAt: DateTime.formatIso(shell.createdAt),
+        // An async question the run keeps working past leaves the session working, not waiting.
         status:
-          shell.status === "waiting" || pending !== null
+          (shell.status === "waiting" || pending !== null) && pending?.blocking !== false
             ? "waiting"
             : active
               ? "running"
