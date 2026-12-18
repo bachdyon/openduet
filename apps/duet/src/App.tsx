@@ -2406,6 +2406,8 @@ function Suggestions(props: {
   if (shown.length === 0) return null;
   return (
     <div className="suggests">
+      {/* The secretary lists every open item of the channel, not only ones this reply is about. */}
+      <p className="suggests-head">Việc còn chờ bạn trong kênh</p>
       {shown.map((todo) => (
         <TodoItem
           key={todo.id}
