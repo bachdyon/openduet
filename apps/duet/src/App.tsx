@@ -1363,12 +1363,39 @@ function ChatView(props: {
       .flatMap((item) => (item.kind === "assistant" ? item.launched : []))
       .map((task) => task.threadId),
   );
+  // A reply opens with its sub-session's line unless the reply before it was about the same one.
+  // Where the report on each launch card's work sits: the first one after the card. A session
+  // sent more work gets a card per send, each leading to its own report.
+  const reportAt = new Map<string, string>();
+  const openCards = new Map<string, string>();
+  // Every card of a session would show the same latest answer, so only its newest one does.
+  const newestCard = new Map<string, string>();
+  const repeatCards = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== "assistant") continue;
+    for (const report of item.reports) {
+      const card = openCards.get(report.task.threadId);
+      if (card !== undefined) reportAt.set(card, item.id);
+      openCards.delete(report.task.threadId);
+    }
+    for (const task of item.launched) {
+      // More work sent before the session reported moves its card down to the latest send.
+      const earlier = openCards.get(task.threadId);
+      if (earlier !== undefined) repeatCards.add(earlier);
+      openCards.set(task.threadId, `${item.id}:${task.threadId}`);
+      newestCard.set(task.threadId, item.id);
+    }
+  }
+  // Replies after a running session's newest card push it out of sight, so the feed ends with its
+  // running line again.
+  const newestReplyId = items.findLast((item) => item.kind === "assistant")?.id;
   const running = tasks.filter(
     (task) =>
       task.status === "running" &&
       launchedHere(task) &&
-      !carded.has(task.threadId) &&
-      task.parent !== props.threadId,
+      (carded.has(task.threadId)
+        ? newestCard.get(task.threadId) !== newestReplyId
+        : task.parent !== props.threadId),
   );
   const stickRef = useRef(true);
 
@@ -1401,29 +1428,6 @@ function ChatView(props: {
     if (contentKey !== "" && stickRef.current) toPageEnd();
   }, [contentKey]);
 
-  // A reply opens with its sub-session's line unless the reply before it was about the same one.
-  // Where the report on each launch card's work sits: the first one after the card. A session
-  // sent more work gets a card per send, each leading to its own report.
-  const reportAt = new Map<string, string>();
-  const openCards = new Map<string, string>();
-  // Every card of a session would show the same latest answer, so only its newest one does.
-  const newestCard = new Map<string, string>();
-  const repeatCards = new Set<string>();
-  for (const item of items) {
-    if (item.kind !== "assistant") continue;
-    for (const report of item.reports) {
-      const card = openCards.get(report.task.threadId);
-      if (card !== undefined) reportAt.set(card, item.id);
-      openCards.delete(report.task.threadId);
-    }
-    for (const task of item.launched) {
-      // More work sent before the session reported moves its card down to the latest send.
-      const earlier = openCards.get(task.threadId);
-      if (earlier !== undefined) repeatCards.add(earlier);
-      openCards.set(task.threadId, `${item.id}:${task.threadId}`);
-      newestCard.set(task.threadId, item.id);
-    }
-  }
   // Every report names its session: read alone, a bubble must still say which work it is about.
   const headers = new Set(
     items.flatMap((item) => (item.kind === "assistant" && item.task !== null ? [item.id] : [])),
