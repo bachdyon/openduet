@@ -1237,11 +1237,9 @@ function ChatView(props: {
       openCards.delete(report.task.threadId);
     }
     for (const task of item.launched) {
-      // More work sent before the session reported adds to the card already showing it.
-      if (openCards.has(task.threadId)) {
-        repeatCards.add(`${item.id}:${task.threadId}`);
-        continue;
-      }
+      // More work sent before the session reported moves its card down to the latest send.
+      const earlier = openCards.get(task.threadId);
+      if (earlier !== undefined) repeatCards.add(earlier);
       openCards.set(task.threadId, `${item.id}:${task.threadId}`);
       newestCard.set(task.threadId, item.id);
     }
