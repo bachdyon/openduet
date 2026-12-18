@@ -31,8 +31,18 @@ export async function fetchTasks(): Promise<ReadonlyArray<DuetTask>> {
   // Fails rather than answering empty, so a server restart does not wipe what the app shows.
   if (!response.ok) throw new Error("Không tải được danh sách việc");
   const body = (await response.json()) as { tasks?: ReadonlyArray<DuetTask> };
-  return body.tasks ?? [];
+  return (body.tasks ?? []).map(asWorking);
 }
+
+// Older servers count a Codex question the run kept working past as waiting on the user; with no
+// approval asked and a run started after the last one ended, the session is working.
+const asWorking = (task: DuetTask): DuetTask =>
+  task.status === "waiting" &&
+  task.approval === null &&
+  task.startedAt !== null &&
+  (task.completedAt === null || task.startedAt > task.completedAt)
+    ? { ...task, status: "running" }
+    : task;
 
 export interface DuetTaskMessage {
   readonly id: string;
