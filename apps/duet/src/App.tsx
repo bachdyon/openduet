@@ -2050,7 +2050,9 @@ function Composer(props: {
           className={`send${holding ? " holding" : ""}`}
           aria-label="Gửi"
           disabled={!canSend}
-          onPointerDown={() => {
+          onPointerDown={(event) => {
+            // Keeps the text box focused: a closing keyboard would slide Send out from under the finger.
+            event.preventDefault();
             if (props.holdToQueue !== true || !canSend) return;
             held.current.fired = false;
             setHolding(true);
