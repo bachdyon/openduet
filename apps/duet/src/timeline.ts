@@ -351,22 +351,25 @@ export function buildTodos(
   };
 }
 
-// Only three states reach the user. Waiting on an answer or stuck is the secretary's to handle in
-// the chat, so it reads as still working rather than as something to go and look at.
+// Only these states reach the user. Waiting on an answer or stuck is the secretary's to handle in
+// the chat, so it reads as still working rather than as something to go and look at. A stopped
+// sub-session was interrupted on purpose (by the user or the secretary), so it is not an error.
 export const TASK_STATUS: Record<DuetTask["status"], string> = {
   running: "Đang làm",
   waiting: "Đang làm",
   idle: "Đang làm",
   done: "Đã xong",
   failed: "Gặp lỗi",
-  stopped: "Gặp lỗi",
+  stopped: "Đã dừng",
 };
 
 export const taskTone = (task: DuetTask) =>
   task.status === "done"
     ? "ok"
-    : task.status === "failed" || task.status === "stopped"
+    : task.status === "failed"
       ? "bad"
-      : "run";
+      : task.status === "stopped"
+        ? "muted"
+        : "run";
 
 export const taskLabel = (task: DuetTask) => TASK_STATUS[task.status];

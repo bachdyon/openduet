@@ -2234,7 +2234,7 @@ type WorkState = "need" | "run" | "review" | "done" | "fail";
 const WORK_LABEL: Record<WorkState, string> = {
   need: "Cần bạn",
   run: "Đang làm",
-  // A sub-session is only Đang làm, Đã xong or Gặp lỗi (ADR-0008); the unread dot marks new results.
+  // A sub-session is only Đang làm, Đã xong, Đã dừng or Gặp lỗi (ADR-0008); the unread dot marks new results.
   review: "Đã xong",
   done: "Đã xong",
   fail: "Gặp lỗi",
