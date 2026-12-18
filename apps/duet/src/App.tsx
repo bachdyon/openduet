@@ -141,7 +141,7 @@ function Resizer(props: { readonly edge: "side" | "panel" }) {
   const widthAt = (x: number, app: HTMLElement) => {
     if (props.edge === "side") return Math.round(Math.min(Math.max(x, 220), 440));
     const side = app.querySelector(".drawer")?.getBoundingClientRect().width ?? 300;
-    const most = Math.max(360, innerWidth - side - 420);
+    const most = Math.max(360, innerWidth - side - 440);
     return Math.round(Math.min(Math.max(innerWidth - x, 360), most));
   };
   return (

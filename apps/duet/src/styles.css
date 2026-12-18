@@ -21,6 +21,8 @@
   --violet: #5b4fa8;
   --violet-bg: #e6e3f3;
   --bad: #b0413e;
+  /* Half the width of a sheet's message column: 440px on a phone. */
+  --col: 220px;
   --sh: 0 1px 2px rgba(40, 30, 20, 0.06), 0 4px 14px rgba(40, 30, 20, 0.07);
   color-scheme: light;
   font:
@@ -729,7 +731,7 @@ code {
   animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .sheet > * {
-  max-width: 440px;
+  max-width: calc(2 * var(--col));
   margin-left: auto;
   margin-right: auto;
 }
@@ -783,7 +785,7 @@ code {
   font-weight: 500;
 }
 .sheet > div {
-  max-width: 440px;
+  max-width: calc(2 * var(--col));
 }
 .detail-head {
   position: sticky;
@@ -836,7 +838,7 @@ code {
 }
 /* `.sheet > *` caps it at the full 440px; its 16px sides keep it in line with the messages. */
 .sheet > .running {
-  max-width: calc(440px - 32px);
+  max-width: calc(2 * var(--col) - 32px);
   padding-left: 0;
   padding-right: 0;
   background: none;
@@ -845,8 +847,8 @@ code {
 /* Their own margins beat `.sheet > *` centering; these keep them in the messages' column. */
 .sheet > .origin {
   max-width: none;
-  margin-left: max(16px, calc(50% - 204px));
-  margin-right: max(16px, calc(50% - 204px));
+  margin-left: max(16px, calc(50% - var(--col) + 16px));
+  margin-right: max(16px, calc(50% - var(--col) + 16px));
 }
 .donebar.failbar {
   align-items: flex-start;
@@ -861,8 +863,8 @@ code {
 }
 .sheet > .donebar {
   max-width: none;
-  margin-left: max(16px, calc(50% - 204px));
-  margin-right: max(16px, calc(50% - 204px));
+  margin-left: max(16px, calc(50% - var(--col) + 16px));
+  margin-right: max(16px, calc(50% - var(--col) + 16px));
 }
 .sheet-foot {
   position: fixed;
@@ -880,7 +882,7 @@ code {
   max-width: none;
 }
 .sheet-foot > * {
-  max-width: 412px;
+  max-width: calc(2 * var(--col) - 28px);
   margin-left: auto;
   margin-right: auto;
 }
@@ -1481,11 +1483,12 @@ code {
 }
 .sheet > .ai {
   max-width: none;
-  margin: 8px max(16px, calc(50% - 204px));
+  margin: 8px max(16px, calc(50% - var(--col) + 16px));
 }
 .sheet > .me.brief {
   max-width: none;
-  margin: 10px max(16px, calc(50% - 204px)) 10px max(40px, calc(50% - 180px));
+  margin: 10px max(16px, calc(50% - var(--col) + 16px)) 10px
+    max(40px, calc(50% - var(--col) + 40px));
 }
 
 .ai ol {
@@ -1704,8 +1707,8 @@ code {
   margin-left: auto;
 }
 .sheet > .me:not(.brief) {
-  max-width: min(calc(100% - 80px), 360px);
-  margin-right: max(16px, calc(50% - 204px));
+  max-width: min(calc(100% - 80px), calc(2 * var(--col) - 80px));
+  margin-right: max(16px, calc(50% - var(--col) + 16px));
 }
 
 .more-scrim {
@@ -2272,7 +2275,7 @@ button.link {
 }
 /* Messages waiting behind the running turn, above the composer. */
 .sheet > .queue {
-  margin: 4px max(16px, calc(50% - 204px)) 8px;
+  margin: 4px max(16px, calc(50% - var(--col) + 16px)) 8px;
   display: grid;
   gap: 6px;
 }
@@ -2367,7 +2370,8 @@ button.link {
     padding: 0 var(--panel) 0 var(--side);
   }
   .app.wide.with-panel {
-    --panel: var(--panel-w, max(360px, min(640px, calc(100vw - var(--side) - 460px))));
+    /* A width dragged on a bigger window still leaves the chat 440px here. */
+    --panel: max(360px, min(var(--panel-w, 640px), calc(100vw - var(--side) - 440px)));
   }
   .wide .main {
     max-width: 760px;
@@ -2446,24 +2450,9 @@ button.link {
   .resizer.dragging::after {
     background: var(--clay);
   }
-  /* A panel dragged wider fills out: the phone's 440px column becomes 720px. */
-  .wide .sheet:not(.select-sheet) > *,
-  .wide .sheet:not(.select-sheet) > div {
-    max-width: 720px;
-  }
-  .wide .sheet > .running,
-  .wide .sheet-foot > * {
-    max-width: 688px;
-  }
-  .wide .sheet > .origin,
-  .wide .sheet > .donebar {
-    max-width: none;
-    margin-left: max(16px, calc(50% - 344px));
-    margin-right: max(16px, calc(50% - 344px));
-  }
-  .wide .sheet > .me:not(.brief) {
-    max-width: min(calc(100% - 80px), 560px);
-    margin-right: max(16px, calc(50% - 344px));
+  /* The panel's message column is 720px, not the phone's 440px. */
+  .wide .sheet:not(.select-sheet) {
+    --col: 360px;
   }
   .wide .grab {
     display: none;
