@@ -42,6 +42,12 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Nhiều điều cần quyết: một thẻ câu hỏi, mỗi điều một câu có mô tả và "Khác…" để tự điền; không có
   danh sách "Cần bạn quyết" trong tin.
 
+## Nút lùi
+
+- Vuốt lùi (hoặc nút lùi chuột) đóng lần lượt: menu kênh, phiên phụ, danh sách Phiên, rồi về tab Chat.
+  Ở Chat không còn gì mở: hiện "Vuốt lại lần nữa để thoát"; vuốt tiếp trong 2 giây mới thoát app,
+  để quá 2 giây thì lần vuốt sau lại chỉ hiện nhắc. Ảnh đang xem vẫn đóng bằng vuốt lùi như cũ.
+
 ## Phiên phụ
 
 - Phiên lỗi vì Codex đang mở cuộc đó ở app khác: hiện đúng lý do, không tự gửi "làm tiếp… lỗi kết nối";

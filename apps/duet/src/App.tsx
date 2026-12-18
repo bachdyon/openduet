@@ -8,7 +8,7 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   AGENT_LABEL,
@@ -178,6 +178,48 @@ export function App() {
   // Until both lists arrive, a remembered channel missing from them may just not be loaded yet.
   const [loaded, setLoaded] = useState({ tasks: false, channels: false });
   const [channelSheet, setChannelSheet] = useState<"new" | "edit" | null>(null);
+  const [exitWarned, setExitWarned] = useState(false);
+  // What the phone's Back does now: close the top layer, or say one more Back leaves the app.
+  const closeTop = useEffectEvent(() => {
+    if (drawer) setDrawer(false);
+    else if (openTask !== null) setOpenTask(null);
+    else if (agentOpen !== null) setAgentOpen(null);
+    else if (channelSheet !== null) setChannelSheet(null);
+    else if (sessionsOpen) setSessionsOpen(false);
+    else if (tab !== "chat") setTab("chat");
+    else return false;
+    return true;
+  });
+  // A guard entry sits over the app's first one, so a stray swipe lands on the guard instead of
+  // closing the app. Leaving it closes a layer and puts it back; with nothing open, the warning
+  // shows and the next Back within a moment really leaves.
+  useEffect(() => {
+    const guard = () => history.pushState({ openduet: "guard" }, "");
+    if (historyMark() !== "guard" && shownPicture() === null) {
+      history.replaceState({ openduet: "root" }, "");
+      guard();
+    }
+    let rearm: ReturnType<typeof setTimeout> | undefined;
+    const onPop = () => {
+      if (historyMark() !== "root") return;
+      if (closeTop()) {
+        guard();
+        return;
+      }
+      setExitWarned(true);
+      clearTimeout(rearm);
+      // oxlint-disable-next-line effecttsgo/global-timers -- a React display timer, outside an Effect runtime
+      rearm = setTimeout(() => {
+        setExitWarned(false);
+        if (historyMark() === "root") guard();
+      }, EXIT_WINDOW_MS);
+    };
+    addEventListener("popstate", onPop);
+    return () => {
+      clearTimeout(rearm);
+      removeEventListener("popstate", onPop);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -505,6 +547,11 @@ export function App() {
     <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
       <MessageMenu />
       <ImageViewer />
+      {exitWarned ? (
+        <p className="exit-toast" role="status">
+          Vuốt lại lần nữa để thoát
+        </p>
+      ) : null}
       {tab === "chat" ? (
         <ChatView
           key={channel.id}
@@ -835,6 +882,13 @@ async function copyText(text: string): Promise<boolean> {
 const HOLD_MS = 450;
 
 const PICTURE_LINKS = "a.rt-img, a.me-image, a.work-result.shot";
+const EXIT_WINDOW_MS = 2_000;
+
+const historyMark = (): unknown => {
+  const state: unknown = history.state;
+  return typeof state === "object" && state !== null && "openduet" in state ? state.openduet : null;
+};
+
 const shownPicture = (): string | null => {
   const state: unknown = history.state;
   return typeof state === "object" && state !== null && "picture" in state
