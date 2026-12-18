@@ -837,14 +837,16 @@ code {
 /* `.sheet > *` caps it at the full 440px; its 16px sides keep it in line with the messages. */
 .sheet > .running {
   max-width: calc(440px - 32px);
+  padding-left: 0;
+  padding-right: 0;
   background: none;
   box-shadow: none;
 }
 /* Their own margins beat `.sheet > *` centering; these keep them in the messages' column. */
 .sheet > .origin {
   max-width: none;
-  margin-left: max(18px, calc(50% - 202px));
-  margin-right: max(18px, calc(50% - 202px));
+  margin-left: max(16px, calc(50% - 204px));
+  margin-right: max(16px, calc(50% - 204px));
 }
 .donebar.failbar {
   align-items: flex-start;
