@@ -3214,8 +3214,10 @@ function SessionSheet(props: {
       readonly id: string;
       readonly text: string;
       readonly attachments: ReadonlyArray<ChatAttachment>;
+      readonly queued: boolean;
     }>
   >([]);
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const reloadRef = useRef<() => void>(() => undefined);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState(() => takeDraft(`task:${task.threadId}`));
@@ -3263,7 +3265,10 @@ function SessionSheet(props: {
   // A turn cut off (by a server restart, mostly) is resumed by the system, not the secretary:
   // a run of those shows as one line saying how often.
   const rest: Array<DuetTaskMessage & { readonly resumes?: number }> = [];
+  // Waiting messages sit together at the end, each with a way to take it back.
+  const queued = all.filter((message) => message.queuedRunId !== undefined);
   for (const message of all) {
+    if (message.queuedRunId !== undefined) continue;
     if (message.role === "user" && isResume(message)) {
       const last = rest.at(-1);
       if (last?.resumes !== undefined)
@@ -3289,7 +3294,7 @@ function SessionSheet(props: {
       keepRef.current = null;
     }
   }, [shown]);
-  const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}:${pending.length}`;
+  const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}:${pending.length}:${queued.length}`;
   // Follows new content to the end, so the running line is not left under the composer,
   // unless the user scrolled up to read.
   useEffect(() => {
@@ -3377,20 +3382,61 @@ function SessionSheet(props: {
           />
         ),
       )}
-      {pending.map((item) => (
-        <UserBubble
-          key={item.id}
-          text={item.text}
-          attachments={item.attachments}
-          connection={props.connection}
-        />
-      ))}
+      {pending
+        .filter((item) => !item.queued)
+        .map((item) => (
+          <UserBubble
+            key={item.id}
+            text={item.text}
+            attachments={item.attachments}
+            connection={props.connection}
+          />
+        ))}
       {/* Ends the conversation: alone under "Đang tải…" it reads like the chat's pill left behind. */}
       {messages !== null && task.status === "running" ? (
         <div className="running static">
           <Spark />
           <span className="grow">{`${providerName(task.provider)} đang làm`}</span>
           <span className="muted">{runningFor(task.startedAt)}</span>
+        </div>
+      ) : null}
+      {queued.length > 0 || pending.some((item) => item.queued) ? (
+        <div className="queue">
+          <p className="queue-head">Chờ lượt này xong mới gửi</p>
+          {queued.map((message) => (
+            <div key={message.id} className="queued">
+              <span className="grow queued-text">{message.text}</span>
+              <button
+                type="button"
+                className="queued-cancel"
+                disabled={cancelling.has(message.id)}
+                onClick={() => {
+                  const runId = message.queuedRunId;
+                  if (runId === undefined || props.connection === null) return;
+                  setCancelling((current) => new Set(current).add(message.id));
+                  props.connection.cancelQueued(task.threadId, runId).then(
+                    () => reloadRef.current(),
+                    () =>
+                      setCancelling((current) => {
+                        const next = new Set(current);
+                        next.delete(message.id);
+                        return next;
+                      }),
+                  );
+                }}
+              >
+                {cancelling.has(message.id) ? "Đang hủy…" : "Hủy"}
+              </button>
+            </div>
+          ))}
+          {pending
+            .filter((item) => item.queued)
+            .map((item) => (
+              <div key={item.id} className="queued">
+                <span className="grow queued-text">{item.text}</span>
+                <span className="muted">Đang xếp…</span>
+              </div>
+            ))}
         </div>
       ) : null}
       {messages !== null && task.status === "done" ? (
@@ -3434,7 +3480,10 @@ function SessionSheet(props: {
             const sentText = text === "" ? ATTACHMENTS_ONLY : text;
             // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
             const id = crypto.randomUUID();
-            setPending((current) => [...current, { id, text: sentText, attachments }]);
+            setPending((current) => [
+              ...current,
+              { id, text: sentText, attachments, queued: live && held },
+            ]);
             return props.connection
               .send(sentText, live ? (held ? "queue" : "steer") : "now", task.threadId, attachments)
               .then(

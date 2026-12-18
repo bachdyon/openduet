@@ -9,6 +9,7 @@ import {
   MessageId,
   ORCHESTRATION_PROTOCOL_VERSION,
   type OrchestrationV2ThreadProjection,
+  RunId,
   RuntimeRequestId,
   ThreadId,
   WsRpcGroup,
@@ -54,6 +55,8 @@ export interface DuetConnection {
     threadId?: string,
     attachments?: ReadonlyArray<ChatAttachment>,
   ) => Promise<void>;
+  /** Takes back a message still waiting behind the running turn. */
+  readonly cancelQueued: (threadId: string, runId: string) => Promise<void>;
   /** Stores a file on the server, ready to go with a message. */
   readonly upload: (file: File) => Promise<ChatAttachment>;
   /** A short-lived address that shows an attachment already sent. */
@@ -358,6 +361,13 @@ export function connect(
             : { dispatchMode: { type: "start_immediately" } as const }),
       });
     },
+    cancelQueued: (target, runId) =>
+      dispatch({
+        type: "queued-run.cancel",
+        commandId: CommandId.make(`duet:${newId()}`),
+        threadId: ThreadId.make(target),
+        runId: RunId.make(runId),
+      }),
     answer: (requestId, answers, attachmentsByQuestionId) =>
       dispatch({
         type: "runtime-request.respond",

@@ -44,6 +44,8 @@ export interface DuetTaskMessage {
   readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
   readonly streaming: boolean;
+  /** Set while the message waits behind the running turn. */
+  readonly queuedRunId?: string;
 }
 
 export async function fetchTaskMessages(

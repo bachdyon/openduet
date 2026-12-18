@@ -49,6 +49,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 - Phiên đang chạy: chạm Gửi thì tin chen vào lượt đang chạy; giữ Gửi 2 giây (vòng cam đầy) thì tin
   xếp hàng chờ lượt xong, chỉ gửi một lần. Phiên đã xong: giữ hay chạm đều gửi bình thường.
+- Tin đang xếp hàng hiện riêng dưới dòng "đang làm", viền nét đứt, có nút Hủy; bấm Hủy thì tin biến
+  mất và agent không nhận. Lượt xong thì tin rời hàng, hiện như tin thường.
 - Mở từ chat hoặc tab Phiên; mạng lỗi thì báo và có Thử lại, không kẹt "Đang tải…".
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Mở phiên có nhiều ảnh/video, hoặc nhắn vào phiên: tự cuộn xuống cuối, dòng "đang làm" không bị

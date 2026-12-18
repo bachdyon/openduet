@@ -115,6 +115,8 @@ export interface DuetTaskMessage {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly createdAt: string;
   readonly streaming: boolean;
+  /** Set while the message waits behind the running turn: the run that would carry it. */
+  readonly queuedRunId?: string;
 }
 
 export class DuetHeartbeat extends Context.Service<
@@ -962,23 +964,37 @@ const make = Effect.gen(function* () {
   const taskMessages = Effect.fn("DuetHeartbeat.taskMessages")(
     function* (threadId: ThreadId) {
       if (!tracked.has(threadId)) return null;
-      const { messages } = yield* threads.getThreadRecords(threadId, ["messages"]);
+      const { messages, runs } = yield* threads.getThreadRecords(threadId, ["messages", "runs"]);
+      const queued = new Map(
+        runs.flatMap((run) => (run.status === "queued" ? [[run.userMessageId, run.id]] : [])),
+      );
+      // A queued message the user took back never reached the agent.
+      const withdrawn = new Set(
+        runs.flatMap((run) =>
+          run.status === "cancelled" && run.startedAt === null ? [run.userMessageId] : [],
+        ),
+      );
       return messages
         .filter(
           (message) =>
             message.role !== "system" &&
+            !withdrawn.has(message.id) &&
             (message.text.trim() !== "" || message.attachments.length > 0),
         )
-        .map((message): DuetTaskMessage => ({
-          id: message.id,
-          role: message.role === "assistant" ? "assistant" : "user",
-          fromAgent: message.createdBy !== "user",
-          notice: isProviderNotice(message),
-          text: message.text,
-          attachments: message.attachments,
-          createdAt: DateTime.formatIso(message.createdAt),
-          streaming: message.streaming,
-        }));
+        .map((message): DuetTaskMessage => {
+          const queuedRunId = queued.get(message.id);
+          return {
+            ...(queuedRunId === undefined ? {} : { queuedRunId }),
+            id: message.id,
+            role: message.role === "assistant" ? "assistant" : "user",
+            fromAgent: message.createdBy !== "user",
+            notice: isProviderNotice(message),
+            text: message.text,
+            attachments: message.attachments,
+            createdAt: DateTime.formatIso(message.createdAt),
+            streaming: message.streaming,
+          };
+        });
     },
     Effect.catchCause((cause) =>
       Effect.logWarning("reading openduet task failed", { cause }).pipe(Effect.as(null)),
