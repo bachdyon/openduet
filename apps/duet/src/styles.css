@@ -2367,7 +2367,7 @@ button.link {
     padding: 0 var(--panel) 0 var(--side);
   }
   .app.wide.with-panel {
-    --panel: var(--panel-w, min(480px, 36vw));
+    --panel: var(--panel-w, max(360px, min(640px, calc(100vw - var(--side) - 460px))));
   }
   .wide .main {
     max-width: 760px;
