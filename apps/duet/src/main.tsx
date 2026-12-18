@@ -23,9 +23,8 @@ const reloadIfUpdated = async () => {
   const typing = [...document.querySelectorAll("textarea")].some((field) => field.value !== "");
   if (!typing) location.reload();
 };
+// Only on coming back: a reload while the user is looking at the app flashes it out from under them.
 document.addEventListener("visibilitychange", () => void reloadIfUpdated().catch(() => undefined));
-// oxlint-disable-next-line effecttsgo/global-timers -- a page-level update check, outside an Effect runtime
-setInterval(() => void reloadIfUpdated().catch(() => undefined), 5 * 60_000);
 
 const root = document.getElementById("root");
 if (root !== null) {
