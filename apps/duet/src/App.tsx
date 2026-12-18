@@ -124,6 +124,7 @@ const watchWide = (onChange: () => void) => {
 const isWide = () => matchMedia(WIDE).matches;
 const SIDE_KEY = "openduet.sideWidth";
 const PANEL_KEY = "openduet.panelWidth";
+const TODO_TAP_KEY = "openduet.todoTap";
 /** Widths the user dragged to last time, as the app's CSS variables. */
 const storedWidths = () => {
   const widths: Record<string, string> = {};
@@ -545,11 +546,29 @@ export function App() {
         throw cause;
       });
   };
+  const [todoTap, setTodoTapState] = useState<"send" | "fill">(() =>
+    localStorage.getItem(TODO_TAP_KEY) === "fill" ? "fill" : "send",
+  );
+  const setTodoTap = (next: "send" | "fill") => {
+    localStorage.setItem(TODO_TAP_KEY, next);
+    setTodoTapState(next);
+  };
   const doTodo = (text: string) => {
     goTab("chat");
+    if (todoTap === "fill") {
+      setDrafts((current) => ({ ...current, [channel.id]: text }));
+      requestAnimationFrame(() => {
+        const box = document.querySelector<HTMLTextAreaElement>(".bottom textarea");
+        box?.focus();
+        box?.setSelectionRange(text.length, text.length);
+      });
+      return;
+    }
     // Sent as the user would type it; the secretary's instructions say what a tap means.
     void sendChat(text).catch(() => undefined);
   };
+  // Filled but not sent is not started: the pill stays until the user sends it.
+  const tapTodo = todoTap === "fill" ? () => undefined : toggleTodo;
   // The tab counts sessions that finished since the list was last looked at; rows keep their dot
   // until opened. Counting every unopened one grew forever, since reports arrive in the chat.
   const [listSeenAt, setListSeenAt] = useState(() => localStorage.getItem(LIST_SEEN_KEY) ?? "");
@@ -659,7 +678,7 @@ export function App() {
             onDecide={decide}
             currentTodos={new Set(todos.map((todo) => todo.id))}
             doneTodos={doneTodos}
-            onToggleTodo={toggleTodo}
+            onToggleTodo={tapTodo}
             onDoTodo={doTodo}
           />
         ) : null}
@@ -678,7 +697,7 @@ export function App() {
             seen={seen}
             tasks={tasks}
             onMenu={() => setDrawer(true)}
-            onToggleTodo={toggleTodo}
+            onToggleTodo={tapTodo}
             onDoTodo={doTodo}
             onOpenTask={openSession}
             onSeen={markSeen}
@@ -691,6 +710,8 @@ export function App() {
             status={status}
             push={push}
             onEnablePush={() => void enablePush().then(setPush)}
+            todoTap={todoTap}
+            onTodoTap={setTodoTap}
             onMenu={() => setDrawer(true)}
           />
         ) : null}
@@ -3060,6 +3081,8 @@ function MachineView(props: {
   readonly status: ConnectionStatus;
   readonly push: PushState;
   readonly onEnablePush: () => void;
+  readonly todoTap: "send" | "fill";
+  readonly onTodoTap: (next: "send" | "fill") => void;
   readonly onMenu: () => void;
 }) {
   const [providers, setProviders] = useState<ReadonlyArray<DuetProvider> | null>(null);
@@ -3148,6 +3171,29 @@ function MachineView(props: {
               <small>Quét sáng 06:00 · tổng kết tối 21:00</small>
             </span>
           </div>
+        </div>
+        <h2>Trò chuyện</h2>
+        <div className="list">
+          <button
+            type="button"
+            className="row"
+            role="switch"
+            aria-checked={props.todoTap === "fill"}
+            onClick={() => props.onTodoTap(props.todoTap === "fill" ? "send" : "fill")}
+          >
+            <span className="tile tone-sage">
+              <Icon name="reply" size={18} />
+            </span>
+            <span className="grow">
+              <b>Bấm gợi ý để sửa trước khi gửi</b>
+              <small>
+                {props.todoTap === "fill"
+                  ? "Gợi ý được điền vào ô nhắn tin"
+                  : "Đang tắt: bấm gợi ý là gửi luôn"}
+              </small>
+            </span>
+            <span className={`switch${props.todoTap === "fill" ? " on" : ""}`} />
+          </button>
         </div>
       </main>
     </>
