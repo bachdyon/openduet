@@ -1228,6 +1228,7 @@ function ChatView(props: {
   const openCards = new Map<string, string>();
   // Every card of a session would show the same latest answer, so only its newest one does.
   const newestCard = new Map<string, string>();
+  const repeatCards = new Set<string>();
   for (const item of items) {
     if (item.kind !== "assistant") continue;
     for (const report of item.reports) {
@@ -1236,6 +1237,11 @@ function ChatView(props: {
       openCards.delete(report.task.threadId);
     }
     for (const task of item.launched) {
+      // More work sent before the session reported adds to the card already showing it.
+      if (openCards.has(task.threadId)) {
+        repeatCards.add(`${item.id}:${task.threadId}`);
+        continue;
+      }
       openCards.set(task.threadId, `${item.id}:${task.threadId}`);
       newestCard.set(task.threadId, item.id);
     }
@@ -1335,15 +1341,17 @@ function ChatView(props: {
                 <div className="rt-body">
                   <RichText text={splitReport(item.text).body} />
                 </div>
-                {item.launched.map((launched) => (
-                  <LaunchedCard
-                    key={launched.threadId}
-                    task={launched}
-                    reportId={reportAt.get(`${item.id}:${launched.threadId}`)}
-                    newest={newestCard.get(launched.threadId) === item.id}
-                    onOpen={() => props.onOpenTask(launched.threadId)}
-                  />
-                ))}
+                {item.launched
+                  .filter((launched) => !repeatCards.has(`${item.id}:${launched.threadId}`))
+                  .map((launched) => (
+                    <LaunchedCard
+                      key={launched.threadId}
+                      task={launched}
+                      reportId={reportAt.get(`${item.id}:${launched.threadId}`)}
+                      newest={newestCard.get(launched.threadId) === item.id}
+                      onOpen={() => props.onOpenTask(launched.threadId)}
+                    />
+                  ))}
               </div>
               {item.id === lastReplyId ? (
                 <Suggestions
