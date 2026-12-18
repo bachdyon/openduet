@@ -637,6 +637,7 @@ export function App() {
           connection={connection}
           onBack={() => setOpenTask(null)}
           onDecide={decide}
+          onSent={() => void refreshTasks()}
         />
       ) : null}
 
@@ -3158,9 +3159,20 @@ function SessionSheet(props: {
   readonly connection: DuetConnection | null;
   readonly onBack: () => void;
   readonly onDecide: (task: DuetTask, approve: boolean) => Promise<void>;
+  /** A message went to the session: its status changes, so the list is read again. */
+  readonly onSent: () => void;
 }) {
   const { task } = props;
   const [messages, setMessages] = useState(() => seenMessages.get(task.threadId) ?? null);
+  // Sent here but not read back yet: shown at once, so a send never looks lost.
+  const [pending, setPending] = useState<
+    ReadonlyArray<{
+      readonly id: string;
+      readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    }>
+  >([]);
+  const reloadRef = useRef<() => void>(() => undefined);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState(() => takeDraft(`task:${task.threadId}`));
   const live = task.status === "running" || task.status === "waiting";
@@ -3175,11 +3187,14 @@ function SessionSheet(props: {
           seenMessages.set(task.threadId, next ?? []);
           setMessages(next ?? []);
           setFailed(false);
+          const sent = new Set((next ?? []).map((message) => message.text));
+          setPending((current) => current.filter((item) => !sent.has(item.text)));
         },
         () => {
           if (!stopped) setFailed(true);
         },
       );
+    reloadRef.current = load;
     load();
     if (!live) return () => void (stopped = true);
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
@@ -3230,7 +3245,7 @@ function SessionSheet(props: {
       keepRef.current = null;
     }
   }, [shown]);
-  const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}`;
+  const contentKey = `${messages?.length}:${messages?.at(-1)?.id}:${task.status}:${pending.length}`;
   // Follows new content to the end, so the running line is not left under the composer,
   // unless the user scrolled up to read.
   useEffect(() => {
@@ -3318,6 +3333,14 @@ function SessionSheet(props: {
           />
         ),
       )}
+      {pending.map((item) => (
+        <UserBubble
+          key={item.id}
+          text={item.text}
+          attachments={item.attachments}
+          connection={props.connection}
+        />
+      ))}
       {/* Ends the conversation: alone under "Đang tải…" it reads like the chat's pill left behind. */}
       {messages !== null && task.status === "running" ? (
         <div className="running static">
@@ -3359,11 +3382,19 @@ function SessionSheet(props: {
           onSend={(text, attachments) => {
             if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
             stickRef.current = true;
-            return props.connection.send(
-              text === "" ? ATTACHMENTS_ONLY : text,
-              live,
-              task.threadId,
-              attachments,
+            const sentText = text === "" ? ATTACHMENTS_ONLY : text;
+            // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
+            const id = crypto.randomUUID();
+            setPending((current) => [...current, { id, text: sentText, attachments }]);
+            return props.connection.send(sentText, live, task.threadId, attachments).then(
+              () => {
+                reloadRef.current();
+                props.onSent();
+              },
+              (cause: unknown) => {
+                setPending((current) => current.filter((item) => item.id !== id));
+                throw cause;
+              },
             );
           }}
           onUpload={props.connection?.upload}
