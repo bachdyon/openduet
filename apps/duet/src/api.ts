@@ -56,7 +56,8 @@ export async function fetchTaskMessages(
   });
   if (!response.ok) return null;
   const body = (await response.json()) as { messages?: ReadonlyArray<DuetTaskMessage> };
-  return body.messages ?? null;
+  // T3 lists messages of runs that failed to start after the rest; the phone reads by time.
+  return body.messages?.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)) ?? null;
 }
 
 export interface DuetProvider {
