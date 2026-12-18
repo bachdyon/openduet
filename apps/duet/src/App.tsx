@@ -47,7 +47,7 @@ import {
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
 import { canDictate, useDictation } from "./dictation.ts";
-import { findResult } from "./result.ts";
+import { findResult, VIDEO_FILE } from "./result.ts";
 import { RichText } from "./RichText.tsx";
 import {
   ATTACHMENTS_ONLY,
@@ -891,30 +891,55 @@ const historyMark = (): unknown => {
   return typeof state === "object" && state !== null && "openduet" in state ? state.openduet : null;
 };
 
-const shownPicture = (): string | null => {
+interface Shown {
+  readonly src: string;
+  readonly video: boolean;
+}
+
+const shownPicture = (): Shown | null => {
   const state: unknown = history.state;
   return typeof state === "object" && state !== null && "picture" in state
-    ? String(state.picture)
+    ? { src: String(state.picture), video: "video" in state && state.video === true }
     : null;
 };
 
+// A text link to a video or picture this page can load (same origin, or https) plays in place.
+const mediaOfLink = (link: HTMLAnchorElement): Shown | null => {
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin && url.protocol !== "https:") return null;
+  const file =
+    url.pathname === "/api/duet/media" ? (url.searchParams.get("path") ?? "") : url.pathname;
+  if (VIDEO_FILE.test(file)) return { src: url.href, video: true };
+  if (/\.(?:png|jpe?g|gif|webp|avif|bmp)$/i.test(file)) return { src: url.href, video: false };
+  return null;
+};
+
 /**
- * A tapped picture opens over the app, not in a new tab an installed app cannot leave easily.
- * It is a history entry, so Back (phone gesture, mouse button) closes it and Forward reopens it.
+ * A tapped picture or video opens over the app, not in a new tab an installed app cannot leave
+ * easily. It is a history entry, so Back (phone gesture, mouse button) closes it and Forward
+ * reopens it.
  */
 function ImageViewer() {
-  const [src, setSrc] = useState(shownPicture);
+  const [shown, setShown] = useState(shownPicture);
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const link = event.target instanceof Element ? event.target.closest(PICTURE_LINKS) : null;
+      const target = event.target instanceof Element ? event.target : null;
+      const link = target?.closest(PICTURE_LINKS);
       const picture = link?.querySelector("img")?.currentSrc;
-      if (picture === undefined || picture === "") return;
+      const textLink = target?.closest("a.rt-link");
+      const next =
+        picture !== undefined && picture !== ""
+          ? { src: picture, video: false }
+          : textLink instanceof HTMLAnchorElement
+            ? mediaOfLink(textLink)
+            : null;
+      if (next === null) return;
       event.preventDefault();
-      history.pushState({ picture }, "");
-      setSrc(picture);
+      history.pushState({ picture: next.src, video: next.video }, "");
+      setShown(next);
     };
-    const onPop = () => setSrc(shownPicture());
+    const onPop = () => setShown(shownPicture());
     document.addEventListener("click", onClick, true);
     addEventListener("popstate", onPop);
     return () => {
@@ -923,18 +948,33 @@ function ImageViewer() {
     };
   }, []);
   useEffect(() => {
-    if (src === null) return;
+    if (shown === null) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") history.back();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [src]);
-  if (src === null) return null;
+  }, [shown]);
+  if (shown === null) return null;
   return (
-    <div className="viewer" role="dialog" aria-label="Xem ảnh" onClick={() => history.back()}>
-      <img src={src} alt="" onClick={(event) => event.stopPropagation()} />
-      <button type="button" className="viewer-close" aria-label="Đóng ảnh">
+    <div
+      className="viewer"
+      role="dialog"
+      aria-label={shown.video ? "Xem video" : "Xem ảnh"}
+      onClick={() => history.back()}
+    >
+      {shown.video ? (
+        <video
+          src={shown.src}
+          controls
+          autoPlay
+          playsInline
+          onClick={(event) => event.stopPropagation()}
+        />
+      ) : (
+        <img src={shown.src} alt="" onClick={(event) => event.stopPropagation()} />
+      )}
+      <button type="button" className="viewer-close" aria-label="Đóng">
         <Icon name="close" size={22} />
       </button>
     </div>

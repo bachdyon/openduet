@@ -48,6 +48,11 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   Ở Chat không còn gì mở: hiện "Vuốt lại lần nữa để thoát"; vuốt tiếp trong 2 giây mới thoát app,
   để quá 2 giây thì lần vuốt sau lại chỉ hiện nhắc. Ảnh đang xem vẫn đóng bằng vuốt lùi như cũ.
 
+## Link video, ảnh trong tin
+
+- Link chữ tới video hay ảnh trên máy (như `[MP4](/đường/dẫn.mp4)`) hiện thành link; bấm là phát
+  hoặc xem ngay trong app, vuốt lùi để đóng. Link web thường vẫn mở tab mới.
+
 ## Phiên phụ
 
 - Phiên lỗi vì Codex đang mở cuộc đó ở app khác: hiện đúng lý do, không tự gửi "làm tiếp… lỗi kết nối";

@@ -34,7 +34,17 @@ const link = (key: number, href: string, label: string) => (
 function inline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let offset = 0;
-  for (const part of text.replace(/\[([^\]]+)\]\((?!https?:\/\/)[^)\s]+\)/g, "$1").split(INLINE)) {
+  // A link to a picture or video on this machine opens through the server; other paths cannot open.
+  const linked = text.replace(
+    /\[([^\]]+)\]\((?!https?:\/\/)(?:<([^>]+)>|([^)\s]+))\)/g,
+    (_, label: string, angled?: string, bare?: string) => {
+      const target = angled ?? bare ?? "";
+      return VIDEO_PATH.test(target) || IMAGE_PATH.test(target)
+        ? `[${label}](${location.origin}${mediaSrc(target)})`
+        : label;
+    },
+  );
+  for (const part of linked.split(INLINE)) {
     const at = offset;
     offset += part.length;
     if (part === "") continue;
