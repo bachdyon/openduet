@@ -1240,13 +1240,10 @@ function ChatView(props: {
       newestCard.set(task.threadId, item.id);
     }
   }
-  const headers = new Set<string>();
-  let lastTask: string | null = null;
-  for (const item of items) {
-    const current = item.kind === "assistant" ? (item.task?.threadId ?? null) : null;
-    if (current !== null && current !== lastTask) headers.add(item.id);
-    lastTask = current;
-  }
+  // Every report names its session: read alone, a bubble must still say which work it is about.
+  const headers = new Set(
+    items.flatMap((item) => (item.kind === "assistant" && item.task !== null ? [item.id] : [])),
+  );
   return (
     <>
       <TopBar onMenu={props.onMenu}>

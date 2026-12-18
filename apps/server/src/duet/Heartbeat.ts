@@ -665,7 +665,7 @@ const make = Effect.gen(function* () {
       commandId: CommandId.make(id),
       threadId: parent,
       messageId: MessageId.make(id),
-      text: `Người dùng đã nhắn thẳng vào phiên phụ, không qua bạn, và đã xem kết quả ở đó:\n${lines.join("\n")}\nĐọc từng phiên bằng t3_thread_read để biết nó đang ở đâu. Không báo lại kết quả cho người dùng. Cập nhật sổ nhớ kênh nếu có quyết định mới, rồi trả lời một câu ngắn nói việc đang ở bước nào, kèm khối **Đề xuất:** viết lại theo trạng thái mới (bỏ đề xuất đã cũ).`,
+      text: `Người dùng đã nhắn thẳng vào phiên phụ, không qua bạn, và đã xem kết quả ở đó:\n${lines.join("\n")}\nĐọc từng phiên bằng t3_thread_read để biết nó đang ở đâu. Cập nhật sổ nhớ kênh nếu có quyết định mới. Người dùng đã thấy kết quả trong phiên nên đừng kể lại từng bước, nhưng tin của bạn phải đọc riêng vẫn hiểu: nói phiên vừa làm ra gì (đưa ảnh hay đoạn chính nếu cần duyệt) và người dùng cần quyết gì tiếp, nêu rõ các lựa chọn; không còn gì cần quyết thì nói thẳng vậy. Kết thúc bằng khối **Đề xuất:** viết lại theo trạng thái mới (bỏ đề xuất đã cũ), mỗi dòng phải rõ thuộc việc nào.`,
       notification: {
         source: { kind: "system" },
         outcome: "updated",
