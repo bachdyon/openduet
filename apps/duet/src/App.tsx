@@ -618,6 +618,8 @@ export function App() {
 
       {sessionsOpen ? (
         <SessionsSheet
+          channel={channel}
+          channels={channels}
           tasks={tasks}
           elsewhere={agentWork?.sessions ?? null}
           onOpenElsewhere={setAgentOpen}
@@ -3023,6 +3025,9 @@ function MachineView(props: {
 }
 
 function SessionsSheet(props: {
+  /** The channel the user is in: the list starts on its sessions. */
+  readonly channel: Channel;
+  readonly channels: ReadonlyArray<Channel>;
   readonly tasks: ReadonlyArray<DuetTask>;
   /** Sessions the user ran in other agents, newest first; `null` until read. */
   readonly elsewhere: ReadonlyArray<AgentSession> | null;
@@ -3032,14 +3037,16 @@ function SessionsSheet(props: {
   readonly onOpen: (threadId: string) => void;
   readonly onNew: () => void;
 }) {
+  const isMain = props.channel.id === MAIN_CHANNEL_ID;
+  const [all, setAll] = useState(isMain);
+  const tasks = all
+    ? props.tasks
+    : props.tasks.filter((task) => channelOfTask(props.channels, task)?.id === props.channel.id);
   const groups: ReadonlyArray<readonly [string, ReadonlyArray<DuetTask>]> = [
-    [
-      "Đang làm",
-      props.tasks.filter((task) => task.status === "running" || task.status === "waiting"),
-    ],
+    ["Đang làm", tasks.filter((task) => task.status === "running" || task.status === "waiting")],
     [
       "Gần đây",
-      props.tasks
+      tasks
         .filter((task) => task.status !== "waiting" && task.status !== "running")
         .toSorted(
           (a, b) =>
@@ -3061,8 +3068,35 @@ function SessionsSheet(props: {
         <Icon name="plus" />
         Phiên mới
       </button>
-      {props.tasks.length === 0 ? (
-        <p className="empty">Chưa có phiên phụ nào. Nhắn thư ký để giao việc.</p>
+      {isMain ? null : (
+        <div className="scope-chips" role="radiogroup" aria-label="Lọc phiên">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!all}
+            className={all ? "" : "on"}
+            onClick={() => setAll(false)}
+          >
+            <ChannelIcon channel={props.channel} />
+            <span className="ellipsis">{props.channel.title}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={all}
+            className={all ? "on" : ""}
+            onClick={() => setAll(true)}
+          >
+            Tất cả kênh
+          </button>
+        </div>
+      )}
+      {tasks.length === 0 ? (
+        <p className="empty">
+          {all
+            ? "Chưa có phiên phụ nào. Nhắn thư ký để giao việc."
+            : `Kênh ${props.channel.title} chưa có phiên phụ nào.`}
+        </p>
       ) : null}
       {groups.map(([label, list]) =>
         list.length === 0 ? null : (
