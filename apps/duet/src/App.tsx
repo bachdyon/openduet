@@ -122,6 +122,58 @@ const watchWide = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 const isWide = () => matchMedia(WIDE).matches;
+const SIDE_KEY = "openduet.sideWidth";
+const PANEL_KEY = "openduet.panelWidth";
+/** Widths the user dragged to last time, as the app's CSS variables. */
+const storedWidths = () => {
+  const widths: Record<string, string> = {};
+  const side = Number(localStorage.getItem(SIDE_KEY));
+  const panel = Number(localStorage.getItem(PANEL_KEY));
+  if (side > 0) widths["--side-w"] = `${side}px`;
+  if (panel > 0) widths["--panel-w"] = `${panel}px`;
+  return widths;
+};
+
+/** A drag handle on a column edge; it writes the width straight to the app, not through React. */
+function Resizer(props: { readonly edge: "side" | "panel" }) {
+  const name = props.edge === "side" ? "--side-w" : "--panel-w";
+  const key = props.edge === "side" ? SIDE_KEY : PANEL_KEY;
+  const widthAt = (x: number, app: HTMLElement) => {
+    if (props.edge === "side") return Math.round(Math.min(Math.max(x, 220), 440));
+    const side = app.querySelector(".drawer")?.getBoundingClientRect().width ?? 300;
+    const most = Math.max(360, innerWidth - side - 420);
+    return Math.round(Math.min(Math.max(innerWidth - x, 360), most));
+  };
+  return (
+    <div
+      className={`resizer ${props.edge}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Kéo để đổi độ rộng, bấm đúp để về mặc định"
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.currentTarget.classList.add("dragging");
+      }}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const app = event.currentTarget.parentElement;
+        if (app === null) return;
+        app.style.setProperty(name, `${widthAt(event.clientX, app)}px`);
+      }}
+      onPointerUp={(event) => {
+        event.currentTarget.classList.remove("dragging");
+        const app = event.currentTarget.parentElement;
+        if (app === null) return;
+        localStorage.setItem(key, String(widthAt(event.clientX, app)));
+      }}
+      onDoubleClick={(event) => {
+        event.currentTarget.parentElement?.style.removeProperty(name);
+        localStorage.removeItem(key);
+      }}
+    />
+  );
+}
 
 const SEEN_KEY = "openduet.seen";
 const LIST_SEEN_KEY = "openduet.sessionsListSeenAt";
@@ -168,6 +220,7 @@ export function App() {
   };
   const [drawer, setDrawer] = useState(false);
   const wide = useSyncExternalStore(watchWide, isWide);
+  const [widths] = useState(storedWidths);
   const farFromEnd = usePageFarFromEnd();
   const [sessionsOpen, setSessionsOpen] = useState(false);
   // Read when a screen that shows it opens, not polled: the server keeps it fresh.
@@ -566,7 +619,10 @@ export function App() {
   return (
     <div
       className={`app${wide ? " wide" : ""}${wide && panel ? " with-panel" : ""}${sheetOpen || (drawer && !wide) ? " locked" : ""}`}
+      style={widths}
     >
+      {wide ? <Resizer edge="side" /> : null}
+      {wide && panel ? <Resizer edge="panel" /> : null}
       <MessageMenu />
       <ImageViewer />
       {exitWarned ? (
