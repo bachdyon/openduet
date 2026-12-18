@@ -1501,6 +1501,8 @@ code {
 .rt-table {
   overflow-x: auto;
   margin: 6px -4px;
+  /* Not the bubble's `anywhere`: that lets a column shrink to one letter a line. */
+  overflow-wrap: break-word;
 }
 .rt-table table {
   border-collapse: collapse;
