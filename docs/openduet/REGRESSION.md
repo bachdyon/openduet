@@ -47,6 +47,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Phiên lỗi vì Codex đang mở cuộc đó ở app khác: hiện đúng lý do, không tự gửi "làm tiếp… lỗi kết nối";
   đóng ở app kia thì tin đang chờ tự gửi lại.
 
+- Phiên đang chạy: chạm Gửi thì tin chen vào lượt đang chạy; giữ Gửi 2 giây (vòng cam đầy) thì tin
+  xếp hàng chờ lượt xong, chỉ gửi một lần. Phiên đã xong: giữ hay chạm đều gửi bình thường.
 - Mở từ chat hoặc tab Phiên; mạng lỗi thì báo và có Thử lại, không kẹt "Đang tải…".
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Mở phiên có nhiều ảnh/video, hoặc nhắn vào phiên: tự cuộn xuống cuối, dòng "đang làm" không bị

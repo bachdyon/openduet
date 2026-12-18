@@ -47,10 +47,10 @@ type DispatchCommand = Parameters<
 export type ConnectionStatus = "connecting" | "online" | "offline" | "signed-out";
 
 export interface DuetConnection {
-  /** `busy`: a run is active, so the message waits for it instead of starting now. */
+  /** `queue` waits for the active run; `steer` joins it where the agent allows, else queues. */
   readonly send: (
     text: string,
-    busy: boolean,
+    delivery: "now" | "queue" | "steer",
     threadId?: string,
     attachments?: ReadonlyArray<ChatAttachment>,
   ) => Promise<void>;
@@ -337,7 +337,7 @@ export function connect(
       url.catch(() => urls.delete(attachment.id));
       return url;
     },
-    send: (text, busy, target, attachments = []) => {
+    send: (text, delivery, target, attachments = []) => {
       const id = newId();
       return dispatch({
         type: "message.dispatch",
@@ -348,7 +348,14 @@ export function connect(
         attachments,
         createdBy: "user",
         creationSource: "web",
-        dispatchMode: busy ? { type: "queue_after_active" } : { type: "start_immediately" },
+        ...(delivery === "queue"
+          ? { dispatchMode: { type: "queue_after_active" } as const }
+          : delivery === "steer"
+            ? {
+                dispatchMode: { type: "start_immediately" } as const,
+                deliveryIntent: "auto" as const,
+              }
+            : { dispatchMode: { type: "start_immediately" } as const }),
       });
     },
     answer: (requestId, answers, attachmentsByQuestionId) =>

@@ -423,7 +423,7 @@ export function App() {
         channel.id === MAIN_CHANNEL_ID
           ? text
           : `${firstOfSession(channel.id)}${channelPrefix(channel)}${text}`,
-        busy,
+        busy ? "queue" : "now",
         undefined,
         attachments,
       )
@@ -655,7 +655,7 @@ export function App() {
                   ? Promise.reject(new Error("Chưa kết nối"))
                   : connection.send(
                       `${channel.id === MAIN_CHANNEL_ID ? "" : `${firstOfSession(channel.id)}${channelPrefix(channel)}`}[Việc mới] ${text}`,
-                      busy,
+                      busy ? "queue" : "now",
                     )
               }
             />
@@ -1780,6 +1780,8 @@ function SentFile(props: {
   );
 }
 
+const HOLD_TO_QUEUE_MS = 2_000;
+
 function Composer(props: {
   /** Where the refresh button keeps the draft across the reload. */
   readonly draftKey: string;
@@ -1789,7 +1791,14 @@ function Composer(props: {
   readonly setDraft: (text: string) => void;
   readonly placeholder: string;
   readonly disabled: boolean;
-  readonly onSend: (text: string, attachments: ReadonlyArray<ChatAttachment>) => Promise<void>;
+  /** `held`: Send was held down, which queues the message behind the running turn. */
+  readonly onSend: (
+    text: string,
+    attachments: ReadonlyArray<ChatAttachment>,
+    held: boolean,
+  ) => Promise<void>;
+  /** Holding Send queues instead of joining the running turn. */
+  readonly holdToQueue?: boolean;
   /** Given where files may go with a message: photos, videos and other files. */
   readonly onUpload?: ((file: File) => Promise<ChatAttachment>) | undefined;
   /** Given while the reader is far from the end: a button back down to it. */
@@ -1846,7 +1855,16 @@ function Composer(props: {
     onError: setError,
   });
   const canSend = !props.disabled && !uploading && (props.draft.trim() !== "" || ready.length > 0);
-  const send = () => {
+  const [holding, setHolding] = useState(false);
+  const held = useRef<{ timer: ReturnType<typeof setTimeout> | undefined; fired: boolean }>({
+    timer: undefined,
+    fired: false,
+  });
+  const releaseHold = () => {
+    clearTimeout(held.current.timer);
+    setHolding(false);
+  };
+  const send = (held = false) => {
     const text = props.draft.trim();
     if (!canSend) return;
     // Words still on their way would refill the box after it is sent.
@@ -1863,7 +1881,7 @@ function Composer(props: {
       setSlow((count) => count + 1);
     }, 2_000);
     props
-      .onSend(text, ready)
+      .onSend(text, ready, held)
       .then(() => {
         for (const file of sent) if (file.preview) URL.revokeObjectURL(file.preview);
       })
@@ -2027,7 +2045,34 @@ function Composer(props: {
             <Icon name={dictation.listening ? "stop" : "mic"} size={21} />
           </button>
         ) : null}
-        <button type="submit" className="send" aria-label="Gửi" disabled={!canSend}>
+        <button
+          type="submit"
+          className={`send${holding ? " holding" : ""}`}
+          aria-label="Gửi"
+          disabled={!canSend}
+          onPointerDown={() => {
+            if (props.holdToQueue !== true || !canSend) return;
+            held.current.fired = false;
+            setHolding(true);
+            // oxlint-disable-next-line effecttsgo/global-timers -- a React press timer, outside an Effect runtime
+            held.current.timer = setTimeout(() => {
+              held.current.fired = true;
+              setHolding(false);
+              navigator.vibrate?.(30);
+              send(true);
+            }, HOLD_TO_QUEUE_MS);
+          }}
+          onPointerUp={releaseHold}
+          onPointerLeave={releaseHold}
+          onPointerCancel={releaseHold}
+          onContextMenu={(event) => event.preventDefault()}
+          onClick={(event) => {
+            // The hold already sent it; the click that ends the press must not send again.
+            if (!held.current.fired) return;
+            held.current.fired = false;
+            event.preventDefault();
+          }}
+        >
           <Icon name="send" size={20} />
         </button>
       </form>
@@ -3364,7 +3409,11 @@ function SessionSheet(props: {
       <ApprovalCard task={task} onDecide={props.onDecide} />
       <div className="sheet-foot">
         <Composer
-          note={`Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`}
+          note={
+            live
+              ? `${providerName(task.provider)} đang làm: bấm gửi để chen vào lượt này, giữ 2 giây để xếp hàng chờ lượt xong.`
+              : `Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`
+          }
           draftKey={`task:${task.threadId}`}
           draft={draft}
           setDraft={setDraft}
@@ -3379,23 +3428,26 @@ function SessionSheet(props: {
               : undefined
           }
           disabled={props.connection === null}
-          onSend={(text, attachments) => {
+          holdToQueue={live}
+          onSend={(text, attachments, held) => {
             if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
             stickRef.current = true;
             const sentText = text === "" ? ATTACHMENTS_ONLY : text;
             // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
             const id = crypto.randomUUID();
             setPending((current) => [...current, { id, text: sentText, attachments }]);
-            return props.connection.send(sentText, live, task.threadId, attachments).then(
-              () => {
-                reloadRef.current();
-                props.onSent();
-              },
-              (cause: unknown) => {
-                setPending((current) => current.filter((item) => item.id !== id));
-                throw cause;
-              },
-            );
+            return props.connection
+              .send(sentText, live ? (held ? "queue" : "steer") : "now", task.threadId, attachments)
+              .then(
+                () => {
+                  reloadRef.current();
+                  props.onSent();
+                },
+                (cause: unknown) => {
+                  setPending((current) => current.filter((item) => item.id !== id));
+                  throw cause;
+                },
+              );
           }}
           onUpload={props.connection?.upload}
         />
