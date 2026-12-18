@@ -2356,3 +2356,71 @@ button.link {
   font-weight: 600;
   color: var(--ink2);
 }
+
+/* Desktop: channels on the left, the chat in the middle, an open session on the right. */
+@media (min-width: 1100px) {
+  .app.wide {
+    --side: 300px;
+    --panel: 0px;
+    max-width: none;
+    margin: 0;
+    padding: 0 var(--panel) 0 var(--side);
+  }
+  .app.wide.with-panel {
+    --panel: min(480px, 36vw);
+  }
+  .wide .main {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .wide .top > .fab:first-child {
+    display: none;
+  }
+  .wide .scrim {
+    display: none;
+  }
+  .wide .drawer {
+    width: var(--side);
+    transform: none;
+    transition: none;
+    /* Under the bottom bar, whose tab bar sits at the foot of this column. */
+    z-index: 11;
+    border-right: 1px solid var(--line);
+    padding-bottom: 96px;
+  }
+  .wide .bottom {
+    left: var(--side);
+    right: var(--panel);
+  }
+  .wide .bottom-inner {
+    max-width: 732px;
+  }
+  .wide .tabs {
+    position: fixed;
+    left: 14px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: calc(var(--side) - 28px);
+    margin: 0;
+  }
+  .wide .sheet:not(.select-sheet) {
+    left: auto;
+    width: var(--panel);
+    border-left: 1px solid var(--line);
+    padding-bottom: 150px;
+    animation: none;
+  }
+  .wide .sheet.session {
+    padding-bottom: 200px;
+  }
+  .wide .sheet-foot {
+    left: auto;
+    width: var(--panel);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .wide .grab {
+    display: none;
+  }
+  .wide .exit-toast {
+    display: none;
+  }
+}

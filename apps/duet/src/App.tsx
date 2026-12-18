@@ -8,7 +8,15 @@ import {
   type ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   AGENT_LABEL,
@@ -106,6 +114,15 @@ const APPROVAL_LABEL: Record<string, string> = {
 const approvalLabel = (kind: string) => APPROVAL_LABEL[kind] ?? kind;
 
 // Remembers which finished sub-sessions the user has opened, to mark the rest as new.
+/** Wide enough for channels, chat and an open session side by side. */
+const WIDE = "(min-width: 1100px)";
+const watchWide = (onChange: () => void) => {
+  const query = matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const isWide = () => matchMedia(WIDE).matches;
+
 const SEEN_KEY = "openduet.seen";
 const LIST_SEEN_KEY = "openduet.sessionsListSeenAt";
 const CHANNEL_KEY = "openduet.channel";
@@ -150,6 +167,7 @@ export function App() {
     setChannelKeyState(id);
   };
   const [drawer, setDrawer] = useState(false);
+  const wide = useSyncExternalStore(watchWide, isWide);
   const farFromEnd = usePageFarFromEnd();
   const [sessionsOpen, setSessionsOpen] = useState(false);
   // Read when a screen that shows it opens, not polled: the server keeps it fresh.
@@ -527,7 +545,9 @@ export function App() {
     );
   }
 
-  const sheetOpen = sessionsOpen || task !== null || channelSheet !== null || agentOpen !== null;
+  const panel = sessionsOpen || task !== null || agentOpen !== null;
+  // On a wide screen sessions open beside the chat, so only the channel dialog covers it.
+  const sheetOpen = channelSheet !== null || (panel && !wide);
   /** The channel for a folder: the one on its project, else "Mọi thứ". */
   const channelForRoot = (root: string) => {
     const project = stored.projects.find((candidate) => candidate.workspaceRoot === root);
@@ -544,7 +564,9 @@ export function App() {
   // Folders the user works in elsewhere that no channel covers yet.
   const suggested = (agentWork?.projects ?? []).filter((project) => !roots.has(project.root));
   return (
-    <div className={`app${sheetOpen || drawer ? " locked" : ""}`}>
+    <div
+      className={`app${wide ? " wide" : ""}${wide && panel ? " with-panel" : ""}${sheetOpen || (drawer && !wide) ? " locked" : ""}`}
+    >
       <MessageMenu />
       <ImageViewer />
       {exitWarned ? (
@@ -552,69 +574,71 @@ export function App() {
           Vuốt lại lần nữa để thoát
         </p>
       ) : null}
-      {tab === "chat" ? (
-        <ChatView
-          key={channel.id}
-          channel={channel}
-          threadId={threadId}
-          messages={messages}
-          outgoing={outbox
-            .filter(
-              (item) => item.threadId === threadId && echoes(messages, item.text) <= item.seen,
-            )
-            .map((item) => ({ id: item.id, text: item.text, attachments: item.attachments }))}
-          tasks={tasks}
-          questions={questions}
-          connection={connection}
-          status={status}
-          busy={busy}
-          onMenu={() => setDrawer(true)}
-          onChannelInfo={() => setChannelSheet("edit")}
-          onRestart={(mode) =>
-            openChannelSession(channel.id, channel.title, mode).then((opened) => {
-              setSessions((current) => ({ ...current, [channel.id]: opened.threadId }));
-              setBriefs((current) => ({ ...current, [channel.id]: opened.brief }));
-            })
-          }
-          onOpenTask={openSession}
-          onDecide={decide}
-          currentTodos={new Set(todos.map((todo) => todo.id))}
-          doneTodos={doneTodos}
-          onToggleTodo={toggleTodo}
-          onDoTodo={doTodo}
-        />
-      ) : null}
-      {tab === "todo" ? (
-        <TodoView
-          key={channel.id}
-          channel={channel}
-          channels={channels}
-          threadId={threadId}
-          messages={messages}
-          questions={questions}
-          todos={todos}
-          doneTodos={doneTodos}
-          reported={reported}
-          summaries={summaries}
-          seen={seen}
-          tasks={tasks}
-          onMenu={() => setDrawer(true)}
-          onToggleTodo={toggleTodo}
-          onDoTodo={doTodo}
-          onOpenTask={openSession}
-          onSeen={markSeen}
-          onOpenChat={() => goTab("chat")}
-          connection={connection}
-        />
-      ) : null}
-      {tab === "machine" ? (
-        <MachineView
-          status={status}
-          push={push}
-          onEnablePush={() => void enablePush().then(setPush)}
-          onMenu={() => setDrawer(true)}
-        />
-      ) : null}
+      <div className="main">
+        {tab === "chat" ? (
+          <ChatView
+            key={channel.id}
+            channel={channel}
+            threadId={threadId}
+            messages={messages}
+            outgoing={outbox
+              .filter(
+                (item) => item.threadId === threadId && echoes(messages, item.text) <= item.seen,
+              )
+              .map((item) => ({ id: item.id, text: item.text, attachments: item.attachments }))}
+            tasks={tasks}
+            questions={questions}
+            connection={connection}
+            status={status}
+            busy={busy}
+            onMenu={() => setDrawer(true)}
+            onChannelInfo={() => setChannelSheet("edit")}
+            onRestart={(mode) =>
+              openChannelSession(channel.id, channel.title, mode).then((opened) => {
+                setSessions((current) => ({ ...current, [channel.id]: opened.threadId }));
+                setBriefs((current) => ({ ...current, [channel.id]: opened.brief }));
+              })
+            }
+            onOpenTask={openSession}
+            onDecide={decide}
+            currentTodos={new Set(todos.map((todo) => todo.id))}
+            doneTodos={doneTodos}
+            onToggleTodo={toggleTodo}
+            onDoTodo={doTodo}
+          />
+        ) : null}
+        {tab === "todo" ? (
+          <TodoView
+            key={channel.id}
+            channel={channel}
+            channels={channels}
+            threadId={threadId}
+            messages={messages}
+            questions={questions}
+            todos={todos}
+            doneTodos={doneTodos}
+            reported={reported}
+            summaries={summaries}
+            seen={seen}
+            tasks={tasks}
+            onMenu={() => setDrawer(true)}
+            onToggleTodo={toggleTodo}
+            onDoTodo={doTodo}
+            onOpenTask={openSession}
+            onSeen={markSeen}
+            onOpenChat={() => goTab("chat")}
+            connection={connection}
+          />
+        ) : null}
+        {tab === "machine" ? (
+          <MachineView
+            status={status}
+            push={push}
+            onEnablePush={() => void enablePush().then(setPush)}
+            onMenu={() => setDrawer(true)}
+          />
+        ) : null}
+      </div>
 
       {sessionsOpen ? (
         <SessionsSheet
@@ -744,6 +768,10 @@ export function App() {
               active={sessionsOpen}
               onClick={() => {
                 setOpenTask(null);
+                if (wide && sessionsOpen && task === null) {
+                  setSessionsOpen(false);
+                  return;
+                }
                 setSessionsOpen(true);
                 loadAgentWork();
                 // oxlint-disable-next-line effecttsgo/global-date -- a timestamp kept in the browser, outside an Effect runtime
