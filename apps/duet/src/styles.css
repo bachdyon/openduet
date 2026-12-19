@@ -300,8 +300,10 @@ code {
   margin-left: 40px;
   white-space: normal;
 }
+/* Inset by padding: the sheet's own rule resets its children's side margins. */
 .msg-time {
-  margin: -4px 22px 6px;
+  margin: -4px 0 6px;
+  padding: 0 22px;
   font-size: 12px;
   color: var(--muted);
 }
