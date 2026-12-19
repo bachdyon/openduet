@@ -145,11 +145,13 @@ const make = Effect.gen(function* () {
     }
     const current = yield* Ref.get(state);
     const existing = current.channels.find((channel) => channel.id === input.id);
+    // A second channel on the same folder gets its own id instead of overwriting the first.
     const id =
       existing?.id ??
       (input.id !== undefined && input.id === `project:${input.projectId}`
         ? input.id
-        : input.projectId !== null
+        : input.projectId !== null &&
+            !current.channels.some((other) => other.id === `project:${input.projectId}`)
           ? `project:${input.projectId}`
           : `topic:${yield* random.uuidV4()}`);
     const channel: DuetChannel = {
