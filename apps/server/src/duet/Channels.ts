@@ -36,6 +36,8 @@ const ChannelsJson = Schema.Struct({
   doneTodos: Schema.optional(Schema.Array(Schema.String)),
   /** A channel's secretary thread once the user started it over; absent means the first one. */
   sessions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Whether tapping a suggestion sends it or puts it in the chat box, the same on every device. */
+  todoTap: Schema.optional(Schema.Literals(["send", "fill"])),
 });
 type ChannelsState = typeof ChannelsJson.Type;
 
@@ -64,6 +66,8 @@ export class DuetChannels extends Context.Service<
       readonly channels: ReadonlyArray<DuetChannel>;
       readonly hiddenProjects: ReadonlyArray<string>;
       readonly doneTodos: ReadonlyArray<string>;
+      /** `null` until set once, so each device keeps its own earlier choice till then. */
+      readonly todoTap: "send" | "fill" | null;
       readonly projects: ReadonlyArray<DuetProjectChoice>;
     }>;
     readonly save: (input: typeof SaveChannelInput.Type) => Effect.Effect<DuetChannel | null>;
@@ -75,6 +79,7 @@ export class DuetChannels extends Context.Service<
       readonly id: string;
       readonly done: boolean;
     }) => Effect.Effect<void>;
+    readonly setTodoTap: (todoTap: "send" | "fill") => Effect.Effect<void>;
     readonly sessionOf: (channelId: string) => Effect.Effect<string | undefined>;
     readonly setSession: (channelId: string, threadId: string) => Effect.Effect<void>;
   }
@@ -126,6 +131,7 @@ const make = Effect.gen(function* () {
       channels: current.channels,
       hiddenProjects: current.hiddenProjects,
       doneTodos: current.doneTodos ?? [],
+      todoTap: current.todoTap ?? null,
       projects: yield* projectChoices,
     };
   });
@@ -150,7 +156,7 @@ const make = Effect.gen(function* () {
       id,
       projectId: input.projectId,
       title,
-      icon: /^[a-z]{1,16}:[a-z]{1,16}$/.test(input.icon) ? input.icon : "",
+      icon: /^[a-z]{1,16}:(?:[a-z]{1,16}|#[0-9a-f]{6})$/.test(input.icon) ? input.icon : "",
       purpose: clean(input.purpose, 400),
       aliases:
         existing === undefined
@@ -194,6 +200,11 @@ const make = Effect.gen(function* () {
     yield* persist;
   });
 
+  const setTodoTap = Effect.fn("DuetChannels.setTodoTap")(function* (todoTap: "send" | "fill") {
+    yield* Ref.update(state, (current) => ({ ...current, todoTap }));
+    yield* persist;
+  });
+
   const sessionOf = (channelId: string) =>
     Ref.get(state).pipe(Effect.map((current) => current.sessions?.[channelId]));
   const setSession = Effect.fn("DuetChannels.setSession")(function* (
@@ -212,6 +223,7 @@ const make = Effect.gen(function* () {
     save,
     remove,
     setTodoDone,
+    setTodoTap,
     sessionOf,
     setSession,
   } satisfies DuetChannels["Service"];

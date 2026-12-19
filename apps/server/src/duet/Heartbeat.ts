@@ -11,6 +11,7 @@ import {
   type RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -58,7 +59,7 @@ const SWEEP_TRACKED_FOR = Duration.days(3);
 // server restart never reads. An end the secretary has not answered this long after is sent again.
 const UNREPORTED_AFTER = Duration.minutes(3);
 const UNREPORTED_CHECK_EVERY = Duration.minutes(5);
-const DIRECT_QUIET_FOR = Duration.minutes(20);
+const DIRECT_QUIET_FOR = Duration.minutes(1);
 const DIRECT_RECENT_MS = Duration.toMillis(Duration.days(1));
 const BATCH_WINDOW = Duration.seconds(3);
 const MAX_LISTED = 40;
@@ -79,6 +80,8 @@ export interface DuetTask {
   readonly createdAt: string;
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
+  /** Commands its turn left running in the background; the session counts as working till they end. */
+  readonly background: number;
   readonly startedAt: string | null;
   /** When the secretary sent this session more work after launching it. */
   readonly followUps: ReadonlyArray<string>;
@@ -756,7 +759,7 @@ const make = Effect.gen(function* () {
           : [{ at, text: message.text }];
       });
       const latest = Math.max(0, ...turns.map((turn) => turn.at));
-      // Only once the user has left the session for a while, so one note covers the whole talk.
+      // Soon after each turn the user had there, so the channel's open items never lag behind it.
       if (turns.length > 0 && now - latest >= Duration.toMillis(DIRECT_QUIET_FOR)) {
         entry(task.parent).talked.push({ threadId, turns });
       }
@@ -897,7 +900,12 @@ const make = Effect.gen(function* () {
       const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
       if (shell === null || shell.archivedAt !== null || shell.deletedAt !== null) continue;
       const completedAt = shell.latestRunCompletedAt ?? null;
-      const active = ACTIVE.has(shell.status);
+      const background = (shell.pendingBackgroundTasks ?? []).filter((task) =>
+        backgroundWorkHoldsCompletion([task]),
+      ).length;
+      const active =
+        ACTIVE.has(shell.status) ||
+        (background > 0 && (shell.status === "completed" || shell.status === "idle"));
       let approval: DuetTask["approval"] = null;
       const pending = shell.pendingRuntimeRequest;
       if (
@@ -947,6 +955,7 @@ const make = Effect.gen(function* () {
                     ? "idle"
                     : "stopped",
         stuck: active && isStuck(threadId),
+        background,
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
         followUps: entry.followUps.map((at) => DateTime.formatIso(DateTime.makeUnsafe(at))),

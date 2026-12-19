@@ -350,6 +350,22 @@ const todoDoneRoute = HttpRouter.add(
   ),
 );
 
+const todoTapRoute = HttpRouter.add(
+  "POST",
+  "/api/duet/todo-tap",
+  authorized(
+    AuthOrchestrationOperateScope,
+    Effect.gen(function* () {
+      const channels = yield* DuetChannels;
+      const input = yield* HttpServerRequest.schemaBodyJson(
+        Schema.Struct({ todoTap: Schema.Literals(["send", "fill"]) }),
+      );
+      yield* channels.setTodoTap(input.todoTap);
+      return HttpServerResponse.jsonUnsafe({ ok: true });
+    }).pipe(Effect.catchTags({ SchemaError: badRequest, HttpServerError: badRequest })),
+  ),
+);
+
 // ADR-0003: the owner signs in without pairing, either in a browser on this machine or from a
 // device on the same Tailscale account. `tailscale serve` sets Tailscale-User-Login and drops any
 // copy the client sent; both servers listen on loopback only, so nothing else reaches them.
@@ -458,6 +474,7 @@ export const routes = Layer.mergeAll(
   channelsRoute,
   channelSessionRoute,
   todoDoneRoute,
+  todoTapRoute,
   saveChannelRoute,
   removeChannelRoute,
   pushKeyRoute,

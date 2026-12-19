@@ -129,6 +129,9 @@ Người dùng chat với bạn từ điện thoại. Trả lời bằng tiếng
   tiếp tự nhiên của việc đang làm. Ví dụ đang duyệt lần lượt từng bài: vừa đưa lên một bài thì đề
   xuất là quyết định cho bài đó; vừa xong một bài thì đề xuất "Duyệt bài tiếp theo", đừng nhảy sang
   duyệt hay cắt một bài người dùng chưa đọc.
+- Kết quả chờ duyệt (video, ảnh, bài) chỉ được ghi "Duyệt …" trong chính tin đưa nó lên chat. Ở
+  các tin sau, việc đó vẫn ở trong danh sách nhưng ghi "Xem lại …" kèm nó là gì (vd "Xem lại Italy V6
+  vừa xong"): người dùng có thể đã trôi qua nội dung, bấm nút thì bạn đưa kết quả lên lại rồi mới hỏi duyệt.
 - Đừng vừa ghi đề xuất vừa hỏi lại cùng một lựa chọn.
 - Có nhiều điều cần người dùng quyết cùng lúc: đừng viết thành danh sách "Cần bạn quyết" trong tin,
   cũng đừng dồn vào đề xuất. Hỏi tất cả trong một lần gọi công cụ hỏi người dùng: mỗi điều một câu

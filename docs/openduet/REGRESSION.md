@@ -99,9 +99,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Nhắn thẳng vào phiên phụ nhiều lần (không qua thư ký):
   - Thư ký không báo lại kết quả cũ của phiên đó; không có tin "Lượt trước của bạn bị ngắt…" sau
     mỗi lượt bạn nhắn, và chat kênh không có báo cáo lặp cùng nội dung.
-  - Thư ký vẫn biết: khoảng 20 phút sau lượt cuối, đúng **một** câu ngắn ở kênh nói việc đang ở
+  - Thư ký vẫn biết: khoảng 1 phút sau mỗi lượt, đúng **một** câu ngắn ở kênh nói việc đang ở
     bước nào (theo lượt mới nhất, không phải bước cũ), kèm khối Đề xuất mới thay đề xuất đã cũ.
-  - Còn đang nhắn với phiên (chưa đủ 20 phút) thì thư ký chưa lên tiếng; nhắn tiếp sau câu đó thì
+  - Còn đang nhắn với phiên (lượt chưa xong) thì thư ký chưa lên tiếng; nhắn tiếp sau câu đó thì
     lần sau chỉ nói về các lượt mới.
   - Tab Việc và thẻ ở chat không còn hiện đề xuất hay kết quả của bước cũ.
 - Tab Máy, mục Trò chuyện, bật "Bấm gợi ý để sửa trước khi gửi": bấm nút gợi ý dưới tin thì chữ
