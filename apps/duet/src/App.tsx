@@ -2085,37 +2085,30 @@ function SentRow(props: {
   );
 }
 
-// A picture the server will not give (outside any project, gone) is left out, not an empty tile.
-function ResourceTile(props: { readonly found: Resource & { readonly kind: "image" | "video" } }) {
-  const [broken, setBroken] = useState(false);
+type Media = Resource & { readonly kind: "image" | "video" };
+
+/** A picture, or a video's first frame, filling its box; `onBroken` when the server will not give it. */
+function MediaFrame(props: { readonly found: Media; readonly onBroken: () => void }) {
+  const { found } = props;
   const [near, setNear] = useState(false);
-  const tileRef = useRef<HTMLAnchorElement>(null);
+  const frameRef = useRef<HTMLSpanElement>(null);
   // A video's first frame costs a download; dozens at once would eat a phone's data plan.
   useEffect(() => {
-    const tile = tileRef.current;
-    if (tile === null || props.found.kind !== "video") return;
+    const frame = frameRef.current;
+    if (frame === null || found.kind !== "video") return;
     const watch = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting) setNear(true);
       },
       { rootMargin: "300px" },
     );
-    watch.observe(tile);
+    watch.observe(frame);
     return () => watch.disconnect();
-  }, [props.found.kind]);
-  if (broken) return null;
-  const { found } = props;
+  }, [found.kind]);
   return (
-    <a
-      ref={tileRef}
-      className="res-tile"
-      href={found.src}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={found.name}
-    >
+    <span ref={frameRef} className="res-frame">
       {found.kind === "image" ? (
-        <img src={found.src} alt={found.name} loading="lazy" onError={() => setBroken(true)} />
+        <img src={found.src} alt="" loading="lazy" onError={props.onBroken} />
       ) : (
         <>
           <video
@@ -2123,14 +2116,48 @@ function ResourceTile(props: { readonly found: Resource & { readonly kind: "imag
             preload="metadata"
             muted
             playsInline
-            onError={() => setBroken(true)}
+            onError={props.onBroken}
           />
           <span className="res-play">
-            <Icon name="play" size={18} />
+            <Icon name="play" size={16} />
           </span>
         </>
       )}
+    </span>
+  );
+}
+
+// A picture the server will not give (outside any project, gone) is left out, not an empty tile.
+function ResourceTile(props: { readonly found: Media }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <a
+      className="res-tile"
+      href={props.found.src}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={props.found.name}
+    >
+      <MediaFrame found={props.found} onBroken={() => setBroken(true)} />
     </a>
+  );
+}
+
+/** The small picture at the start of a list row; a plain mark when there is none to show. */
+function MediaThumb(props: { readonly found: Media }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return (
+      <span className="tile res-thumb tone-violet">
+        <Icon name={props.found.kind === "image" ? "image" : "video"} size={20} />
+      </span>
+    );
+  }
+  return (
+    <span className="tile res-thumb">
+      <MediaFrame found={props.found} onBroken={() => setBroken(true)} />
+    </span>
   );
 }
 
@@ -2227,15 +2254,7 @@ function ResourcesSheet(props: {
       default:
         return (
           <a key={item.src} className="row" href={item.src} target="_blank" rel="noreferrer">
-            {item.kind === "image" ? (
-              <span className="tile res-thumb">
-                <img src={item.src} alt="" loading="lazy" />
-              </span>
-            ) : (
-              <span className="tile tone-violet">
-                <Icon name="play" size={18} />
-              </span>
-            )}
+            <MediaThumb found={item} />
             <span className="grow ellipsis">
               <b className="ellipsis">{item.name}</b>
               <small>

@@ -2505,7 +2505,19 @@ button.link {
 .res-count {
   color: var(--ink3);
 }
-.res-thumb {
+/* In the list a picture is big enough to tell apart; other rows keep a smaller mark. */
+.res-list .row {
+  gap: 14px;
+  padding: 10px 14px;
+}
+.res-list .tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.res-list .res-thumb {
+  width: 76px;
+  height: 76px;
   overflow: hidden;
   background: var(--line2);
 }
@@ -2513,6 +2525,18 @@ button.link {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.res-thumb video {
+  display: block;
+}
+.res-frame {
+  position: absolute;
+  inset: 0;
+}
+.res-list .res-play {
+  width: 24px;
+  height: 24px;
+  inset: auto auto 4px 4px;
 }
 .res-grid {
   display: grid;
@@ -2529,8 +2553,8 @@ button.link {
   overflow: hidden;
   background: var(--line2);
 }
-.res-tile img,
-.res-tile video,
+.res-frame img,
+.res-frame video,
 .res-grid .me-image img,
 .res-grid .me-image-wait {
   width: 100%;
