@@ -1,9 +1,9 @@
 // A small reader for the markdown agents write: paragraphs, headings, lists, tables, quotes, code
 // blocks, `code`, **bold** and *italic*.
 // Web links open; other links point at T3 threads the phone cannot open, so only their label is kept.
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { mediaSrc, VIDEO_FILE } from "./result.ts";
+import { AUDIO_FILE, mediaSrc, VIDEO_FILE } from "./result.ts";
 
 const INLINE =
   /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g;
@@ -13,6 +13,53 @@ const MD_LINK = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/;
 const Video = (props: { readonly src: string }) => (
   <video className="rt-video" src={props.src} controls playsInline preload="metadata" />
 );
+
+const Audio = (props: { readonly src: string }) => (
+  <audio className="rt-audio" src={props.src} controls preload="metadata" />
+);
+
+// One clip plays at a time: starting another stops the one before, as a list of samples expects.
+let stopPlaying: (() => void) | null = null;
+
+/** A link to a sound file plays it in place: the phone would otherwise leave the app for it. */
+function PlayLink(props: { readonly src: string; readonly label: string }) {
+  const [state, setState] = useState<"idle" | "playing" | "failed">("idle");
+  const sound = useRef<HTMLAudioElement | null>(null);
+  // Leaving the chat stops a clip that would go on playing unseen.
+  useEffect(() => () => sound.current?.pause(), []);
+  const stop = () => {
+    sound.current?.pause();
+    setState("idle");
+  };
+  return (
+    <button
+      type="button"
+      className={`rt-play${state === "playing" ? " on" : ""}`}
+      onClick={() => {
+        if (state === "playing") {
+          stop();
+          stopPlaying = null;
+          return;
+        }
+        stopPlaying?.();
+        stopPlaying = stop;
+        sound.current ??= new window.Audio(props.src);
+        sound.current.currentTime = 0;
+        sound.current.onended = () => setState("idle");
+        sound.current.play().then(
+          () => setState("playing"),
+          () => setState("failed"),
+        );
+      }}
+    >
+      {state === "playing" ? "❚❚ Dừng" : state === "failed" ? "Không phát được" : props.label}
+    </button>
+  );
+}
+
+const playable = (href: string) =>
+  AUDIO_FILE.test(new URL(href, location.origin).pathname) ||
+  AUDIO_FILE.test(new URL(href, location.origin).searchParams.get("path") ?? "");
 
 // A picture the server will not give (outside any project, gone) is left out, not an empty gap.
 function Picture(props: { readonly src: string; readonly alt: string }) {
@@ -47,7 +94,7 @@ function inline(text: string): ReactNode[] {
     /\[([^\]]+)\]\((?!https?:\/\/)(?:<([^>]+)>|([^)\s]+))\)/g,
     (_, label: string, angled?: string, bare?: string) => {
       const target = angled ?? bare ?? "";
-      return VIDEO_PATH.test(target) || IMAGE_PATH.test(target)
+      return VIDEO_PATH.test(target) || IMAGE_PATH.test(target) || AUDIO_PATH.test(target)
         ? `[${label}](${location.origin}${mediaSrc(target)})`
         : label;
     },
@@ -57,7 +104,9 @@ function inline(text: string): ReactNode[] {
     offset += part.length;
     if (part === "") continue;
     const md = MD_LINK.exec(part);
-    if (md !== null) {
+    if (md !== null && playable(md[2]!)) {
+      nodes.push(<PlayLink key={at} src={md[2]!} label={md[1]!} />);
+    } else if (md !== null) {
       nodes.push(link(at, md[2]!, md[1]!));
     } else if (/^https?:\/\//.test(part)) {
       nodes.push(link(at, part, part));
@@ -88,6 +137,7 @@ const HEADING = /^\s*#{1,6}\s+/;
 const QUOTE = /^\s*>\s?/;
 const IMAGE_PATH = /^(?:file:\/\/)?\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
 const VIDEO_PATH = /^(?:file:\/\/)?\/\S+\.(?:mp4|m4v|mov|webm)$/i;
+const AUDIO_PATH = /^(?:file:\/\/)?\/\S+\.(?:mp3|m4a|wav|aac|ogg)$/i;
 // The target may be in angle brackets, as markdown allows for paths with spaces.
 const IMAGE = /^\s*!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))\)\s*$/;
 
@@ -96,7 +146,7 @@ const FENCE = /^\s*(```|~~~)/;
 type Block =
   | { readonly kind: "p" | "h"; readonly at: number; readonly text: string }
   | { readonly kind: "img"; readonly at: number; readonly alt: string; readonly src: string }
-  | { readonly kind: "video"; readonly at: number; readonly src: string }
+  | { readonly kind: "video" | "audio"; readonly at: number; readonly src: string }
   // Raw lines: a quote is read again as markdown, code is shown as is.
   | { readonly kind: "quote" | "code"; readonly at: number; lines: Array<string> }
   | {
@@ -144,10 +194,13 @@ function parse(text: string): Block[] {
     const image = IMAGE.exec(line);
     if (image !== null) {
       const target = (image[2] ?? image[3])!;
+      const file = target.split(/[?#]/)[0]!;
       blocks.push(
-        VIDEO_FILE.test(target.split(/[?#]/)[0]!)
+        VIDEO_FILE.test(file)
           ? { kind: "video", at: lineAt, src: mediaSrc(target) }
-          : { kind: "img", at: lineAt, alt: image[1]!, src: mediaSrc(target) },
+          : AUDIO_FILE.test(file)
+            ? { kind: "audio", at: lineAt, src: mediaSrc(target) }
+            : { kind: "img", at: lineAt, alt: image[1]!, src: mediaSrc(target) },
       );
       continue;
     }
@@ -207,6 +260,8 @@ export function RichText(props: { readonly text: string }) {
         switch (block.kind) {
           case "video":
             return <Video key={block.at} src={block.src} />;
+          case "audio":
+            return <Audio key={block.at} src={block.src} />;
           case "img":
             return <Picture key={block.at} src={block.src} alt={block.alt} />;
           case "quote":

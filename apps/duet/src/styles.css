@@ -1849,6 +1849,18 @@ code {
   border-radius: 14px;
   background: #000;
 }
+.rt-audio {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+.rt-play {
+  color: var(--sky);
+  white-space: nowrap;
+}
+.rt-play.on {
+  color: var(--clay);
+}
 .composer:has(.attach):not(.tall) {
   padding-left: 8px;
 }

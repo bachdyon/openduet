@@ -14,6 +14,7 @@ const VIDEO_NAME = /[\w.-]+\.(?:mp4|mov|webm)\b/i;
 const DOC_NAME = /[\w.-]+\.(?:md|html|pdf|docx?|xlsx?|pptx?|csv)\b/i;
 
 export const VIDEO_FILE = /\.(?:mp4|m4v|mov|webm)$/i;
+export const AUDIO_FILE = /\.(?:mp3|m4a|wav|aac|ogg)$/i;
 const ABSOLUTE_VIDEO = /(?:file:\/\/)?(\/[^\s`'"()<>[\]]+\.(?:mp4|m4v|mov|webm))(?![\w.])/i;
 
 /** A file on this machine comes through the server, which serves media in project folders only. */
