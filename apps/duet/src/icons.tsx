@@ -1,5 +1,5 @@
 // Line icons (rounded Lucide-style paths, 24px grid) and provider marks copied from apps/web Icons.tsx.
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 
 const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h10",
@@ -135,13 +135,42 @@ const MARK_FILL: Record<string, string> = {
 };
 
 // Same language as the logo: a filled disc under thin ink lines, here two waves instead of a ring.
-export function HashMark(props: { readonly tone: string; readonly size?: number }) {
+// One shared beat for every moving mark, in steps rather than a running animation: a few
+// repaints a second instead of one per frame (see AGENTS.md on continuous animations).
+const beat = { step: 0, listeners: new Set<() => void>(), timer: 0 };
+const onBeat = (listener: () => void) => {
+  beat.listeners.add(listener);
+  if (beat.listeners.size === 1) {
+    beat.timer = window.setInterval(() => {
+      beat.step = (beat.step + 1) % 2;
+      for (const each of beat.listeners) each();
+    }, 420);
+  }
+  return () => {
+    beat.listeners.delete(listener);
+    if (beat.listeners.size === 0) window.clearInterval(beat.timer);
+  };
+};
+const stillBeat = () => () => undefined;
+
+const WAVE = "q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0";
+
+/** A channel's mark; `moving` while its sub-sessions work, its two waves ripple. */
+export function HashMark(props: {
+  readonly tone: string;
+  readonly size?: number;
+  readonly moving?: boolean;
+}) {
   const size = props.size ?? 22;
+  const step = useSyncExternalStore(props.moving ? onBeat : stillBeat, () =>
+    props.moving ? beat.step : 0,
+  );
+  const shift = step === 0 ? 0 : 1.75;
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
       <circle cx="14" cy="17" r="12" fill={MARK_FILL[props.tone] ?? MARK_FILL.clay} />
       <path
-        d="M17.5 14.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0M16.5 19.5q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0"
+        d={`M${17.5 - shift} 14.5${WAVE}M${16.5 + shift} 19.5${WAVE}`}
         stroke="#1F1E1C"
         strokeWidth="2"
         strokeLinecap="round"

@@ -58,6 +58,8 @@ export interface Channel {
   readonly aliases: ReadonlyArray<string>;
   readonly subtitle: string;
   readonly attention: number;
+  /** Sub-sessions of this channel working now. */
+  readonly running: number;
 }
 
 const CHANNEL_PREFIX = /^\[Kênh ([^\]·]+?)(?: · [^\]]*)?\] /;
@@ -212,6 +214,7 @@ export function buildChannels(
                 ? "Chủ đề"
                 : "Chưa có việc nào",
       attention: approvals(own),
+      running,
       at: Math.max(Date.parse(channel.createdAt), latest ? Date.parse(latest.createdAt) : 0),
     };
   });
@@ -226,6 +229,7 @@ export function buildChannels(
       aliases: [],
       subtitle: "Kênh chính · thư ký của bạn",
       attention: approvals(tasks) + mainQuestions,
+      running: tasks.filter((task) => task.status === "running").length,
     },
     ...channels.toSorted((a, b) => b.at - a.at),
   ];

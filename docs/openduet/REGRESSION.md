@@ -63,6 +63,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Phiên phụ
 
+- Kênh có phiên phụ đang làm: dấu ≈ của kênh (danh sách kênh, đầu chat) gợn sóng theo nhịp; hết việc thì đứng yên.
+
 - Mở một phiên phụ, bấm tên (có bút chì) để sửa: Enter hoặc bấm ra ngoài thì lưu, tên mới hiện ngay ở đầu
   phiên và trong tab Phiên; Esc hoặc để trống thì giữ tên cũ.
 

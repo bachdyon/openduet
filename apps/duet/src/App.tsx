@@ -969,7 +969,7 @@ function ChannelIcon(props: { readonly channel: Channel }) {
   const tone = channelTone(props.channel);
   return (
     <span className="tile bare">
-      <HashMark tone={tone} size={34} />
+      <HashMark tone={tone} size={34} moving={props.channel.running > 0} />
     </span>
   );
 }
