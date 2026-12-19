@@ -2030,13 +2030,55 @@ type FoundKind = Resource["kind"];
 const kindOf = (found: Found): FoundKind =>
   found.kind === "sent" ? (found.attachment.type === "image" ? "image" : "file") : found.kind;
 
-const RESOURCE_TABS: ReadonlyArray<readonly [FoundKind | "all", string]> = [
-  ["all", "Tất cả"],
-  ["image", "Ảnh"],
-  ["video", "Video"],
-  ["link", "Link"],
-  ["file", "Tệp"],
+const RESOURCE_TABS: ReadonlyArray<readonly [FoundKind | "all", string, IconName]> = [
+  ["all", "Tất cả", "layers"],
+  ["image", "Ảnh", "image"],
+  ["video", "Video", "video"],
+  ["link", "Link", "globe"],
+  ["file", "Tệp", "file"],
 ];
+
+const RESOURCES_VIEW_KEY = "openduet.resourcesView";
+
+/** A file or picture the user sent, as one row of the Tài nguyên list. */
+function SentRow(props: {
+  readonly attachment: ChatAttachment;
+  readonly connection: DuetConnection | null;
+}) {
+  const { attachment, connection } = props;
+  const [url, setUrl] = useState<string | null>(null);
+  // The address comes from the server over the socket.
+  useEffect(() => {
+    if (connection === null) return;
+    let live = true;
+    connection.attachmentUrl(attachment).then(
+      (next) => {
+        if (live) setUrl(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [attachment, connection]);
+  return (
+    <a className="row" href={url ?? undefined} target="_blank" rel="noreferrer">
+      {attachment.type === "image" && url !== null ? (
+        <span className="tile res-thumb">
+          <img src={url} alt="" loading="lazy" />
+        </span>
+      ) : (
+        <span className={`tile ${attachment.type === "image" ? "tone-sage" : "tone-amber"}`}>
+          <Icon name={attachment.type === "image" ? "image" : "file"} size={18} />
+        </span>
+      )}
+      <span className="grow ellipsis">
+        <b className="ellipsis">{attachment.name}</b>
+        <small>Bạn gửi · {fileSize(attachment.sizeBytes)}</small>
+      </span>
+    </a>
+  );
+}
 
 // A picture the server will not give (outside any project, gone) is left out, not an empty tile.
 function ResourceTile(props: { readonly found: Resource & { readonly kind: "image" | "video" } }) {
@@ -2118,18 +2160,91 @@ function ResourcesSheet(props: {
   const shown = found.filter((item) => show === "all" || kindOf(item) === show);
   const count = (kind: FoundKind | "all") =>
     kind === "all" ? found.length : found.filter((item) => kindOf(item) === kind).length;
-  const sentImages = shown.flatMap((item) =>
-    item.kind === "sent" && item.attachment.type === "image" ? [item.attachment] : [],
+  const [view, setViewState] = useState(() =>
+    localStorage.getItem(RESOURCES_VIEW_KEY) === "list" ? "list" : "grid",
   );
-  const sentFiles = shown.flatMap((item) =>
-    item.kind === "sent" && item.attachment.type !== "image" ? [item.attachment] : [],
-  );
-  const media = shown.flatMap((item) =>
-    item.kind === "image" || item.kind === "video" ? [item] : [],
-  );
-  const rows = shown.flatMap((item) =>
-    item.kind === "link" || item.kind === "file" ? [item] : [],
-  );
+  const setView = (next: "grid" | "list") => {
+    localStorage.setItem(RESOURCES_VIEW_KEY, next);
+    setViewState(next);
+  };
+  const isMedia = (item: Found) => kindOf(item) === "image" || kindOf(item) === "video";
+  const tiles = view === "grid" ? shown.filter(isMedia) : [];
+  const rows = view === "grid" ? shown.filter((item) => !isMedia(item)) : shown;
+  const folder = (path: string, name: string) => path.slice(0, -name.length - 1);
+  const row = (item: Found) => {
+    switch (item.kind) {
+      case "sent":
+        return (
+          <SentRow
+            key={item.attachment.id}
+            attachment={item.attachment}
+            connection={props.connection}
+          />
+        );
+      case "link":
+        return (
+          <a key={item.href} className="row" href={item.href} target="_blank" rel="noreferrer">
+            <span className="tile tone-sky">
+              <Icon name="globe" size={18} />
+            </span>
+            <span className="grow ellipsis">
+              <b className="ellipsis">{item.name.split("/")[0]}</b>
+              <small>
+                <span className="ellipsis">{item.name}</span>
+              </small>
+            </span>
+          </a>
+        );
+      case "file":
+        return (
+          // The phone cannot open a path on the computer; it copies it to paste elsewhere.
+          <button
+            key={item.path}
+            type="button"
+            className="row"
+            onClick={() =>
+              void copyText(item.path).then((done) => setCopied(done ? item.path : null))
+            }
+          >
+            <span className="tile tone-amber">
+              <Icon name="file" size={18} />
+            </span>
+            <span className="grow ellipsis">
+              <b className="ellipsis">{item.name}</b>
+              <small>
+                <span className="ellipsis">
+                  {copied === item.path ? "Đã chép đường dẫn" : folder(item.path, item.name)}
+                </span>
+              </small>
+            </span>
+          </button>
+        );
+      default:
+        return (
+          <a key={item.src} className="row" href={item.src} target="_blank" rel="noreferrer">
+            {item.kind === "image" ? (
+              <span className="tile res-thumb">
+                <img src={item.src} alt="" loading="lazy" />
+              </span>
+            ) : (
+              <span className="tile tone-violet">
+                <Icon name="play" size={18} />
+              </span>
+            )}
+            <span className="grow ellipsis">
+              <b className="ellipsis">{item.name}</b>
+              <small>
+                <span className="ellipsis">
+                  {item.src.startsWith("/api/")
+                    ? folder(decodeURIComponent(item.src.split("path=")[1] ?? ""), item.name)
+                    : item.src.replace(/^https?:\/\//, "").split("/")[0]}
+                </span>
+              </small>
+            </span>
+          </a>
+        );
+    }
+  };
   return (
     <section className="sheet" aria-label="Tài nguyên">
       <div className="grab" />
@@ -2138,13 +2253,20 @@ function ResourcesSheet(props: {
           <Icon name="close" />
         </button>
         <b>Tài nguyên</b>
-        <span className="icon-btn" />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={view === "grid" ? "Xem dạng danh sách" : "Xem dạng lưới"}
+          onClick={() => setView(view === "grid" ? "list" : "grid")}
+        >
+          <Icon name={view === "grid" ? "list" : "grid"} />
+        </button>
       </header>
       {found.length === 0 ? (
         <p className="empty">Chưa có link, ảnh, video hay tệp nào trong cuộc trò chuyện này.</p>
       ) : (
         <div className="res-tabs">
-          {RESOURCE_TABS.filter(([kind]) => count(kind) > 0).map(([kind, label]) => (
+          {RESOURCE_TABS.filter(([kind]) => count(kind) > 0).map(([kind, label, icon]) => (
             <button
               key={kind}
               type="button"
@@ -2152,71 +2274,28 @@ function ResourcesSheet(props: {
               aria-pressed={show === kind}
               onClick={() => setShow(kind)}
             >
-              {label} {count(kind)}
+              <Icon name={icon} size={16} />
+              {label} <span className="res-count">{count(kind)}</span>
             </button>
           ))}
         </div>
       )}
-      {sentImages.length + media.length > 0 ? (
+      {tiles.length > 0 ? (
         <div className="res-grid">
-          {sentImages.map((attachment) => (
-            <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
-          ))}
-          {media.map((item) => (
-            <ResourceTile key={item.src} found={item} />
-          ))}
-        </div>
-      ) : null}
-      {sentFiles.length > 0 ? (
-        <div className="res-files">
-          {sentFiles.map((attachment) => (
-            <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
-          ))}
-        </div>
-      ) : null}
-      {rows.length > 0 ? (
-        <div className="list res-list">
-          {rows.map((item) =>
-            item.kind === "link" ? (
-              <a key={item.href} className="row" href={item.href} target="_blank" rel="noreferrer">
-                <span className="tile tone-sky">
-                  <Icon name="globe" size={18} />
-                </span>
-                <span className="grow ellipsis">
-                  <b className="ellipsis">{item.name.split("/")[0]}</b>
-                  <small>
-                    <span className="ellipsis">{item.name}</span>
-                  </small>
-                </span>
-              </a>
-            ) : (
-              // The phone cannot open a path on the computer; it copies it to paste elsewhere.
-              <button
-                key={item.path}
-                type="button"
-                className="row"
-                onClick={() =>
-                  void copyText(item.path).then((done) => setCopied(done ? item.path : null))
-                }
-              >
-                <span className="tile tone-amber">
-                  <Icon name="file" size={18} />
-                </span>
-                <span className="grow ellipsis">
-                  <b className="ellipsis">{item.name}</b>
-                  <small>
-                    <span className="ellipsis">
-                      {copied === item.path
-                        ? "Đã chép đường dẫn"
-                        : item.path.slice(0, -item.name.length - 1)}
-                    </span>
-                  </small>
-                </span>
-              </button>
-            ),
+          {tiles.map((item) =>
+            item.kind === "sent" ? (
+              <SentFile
+                key={item.attachment.id}
+                attachment={item.attachment}
+                connection={props.connection}
+              />
+            ) : item.kind === "image" || item.kind === "video" ? (
+              <ResourceTile key={item.src} found={item} />
+            ) : null,
           )}
         </div>
       ) : null}
+      {rows.length > 0 ? <div className="list res-list">{rows.map(row)}</div> : null}
     </section>
   );
 }
