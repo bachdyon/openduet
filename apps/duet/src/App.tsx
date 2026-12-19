@@ -588,6 +588,7 @@ export function App() {
     }
   };
   const openSession = (threadId: string) => {
+    setResourcesOpen(false);
     markSeen(threadId);
     setOpenTask(threadId);
   };
@@ -671,7 +672,10 @@ export function App() {
             onMenu={() => setDrawer(true)}
             onChannelInfo={() => setChannelSheet("edit")}
             onResources={() => {
+              // The panel holds one thing at a time; an open session would cover the list.
               setSessionsOpen(false);
+              setOpenTask(null);
+              setAgentOpen(null);
               setResourcesOpen(true);
             }}
             onRestart={(mode) =>
@@ -859,6 +863,7 @@ export function App() {
               active={sessionsOpen}
               onClick={() => {
                 setOpenTask(null);
+                setResourcesOpen(false);
                 if (wide && sessionsOpen && task === null) {
                   setSessionsOpen(false);
                   return;
