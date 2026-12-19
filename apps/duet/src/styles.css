@@ -2469,3 +2469,65 @@ button.link {
     display: none;
   }
 }
+
+/* Tài nguyên: media as square tiles, links and files as rows. */
+.res-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 14px 14px;
+}
+.res-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 4px;
+  padding: 0 14px 16px;
+}
+.res-tile,
+.res-grid .me-image {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--line2);
+}
+.res-tile img,
+.res-tile video,
+.res-grid .me-image img,
+.res-grid .me-image-wait {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  border-radius: 0;
+}
+.res-play {
+  position: absolute;
+  inset: auto auto 6px 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgb(20 18 16 / 0.6);
+  color: #fff;
+}
+.res-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 14px 16px;
+}
+.res-files .me-file {
+  margin-bottom: 0;
+}
+.sheet > .res-list {
+  width: calc(100% - 28px);
+  margin: 0 auto 16px;
+}
+a.row {
+  color: inherit;
+  text-decoration: none;
+}

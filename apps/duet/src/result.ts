@@ -43,3 +43,33 @@ export function findResult(text: string): TaskResult | null {
   const file = video ?? DOC_NAME.exec(text)?.[0];
   return file === undefined ? null : { kind: "file", name: file };
 }
+
+/** Something a conversation made or was given, for its Tài nguyên list. */
+export type Resource =
+  | { readonly kind: "image" | "video"; readonly src: string; readonly name: string }
+  | { readonly kind: "link"; readonly href: string; readonly name: string }
+  | { readonly kind: "file"; readonly path: string; readonly name: string };
+
+const ANY_PATH =
+  /(?:file:\/\/)?(\/(?:[^\s`'"()<>[\]]+\/)+[^\s`'"()<>[\]/]+\.([a-z0-9]{1,5}))(?![\w.])/gi;
+// Paths to source code are the agent's working files, not things the user was handed.
+const KEPT_FILE = /^(?:pdf|docx?|xlsx?|pptx?|csv|txt|md|html|json|zip|srt|mp3|wav|m4a|svg)$/i;
+
+/** Every web link, picture, video and document a message names. */
+export function findResources(text: string): ReadonlyArray<Resource> {
+  const found: Array<Resource> = [];
+  for (const [href] of text.matchAll(WEB_LINK)) {
+    const path = href.split(/[?#]/)[0]!;
+    const name = path.split("/").at(-1) || href.replace(/^https?:\/\//, "");
+    if (IMAGE_FILE.test(path)) found.push({ kind: "image", src: href, name });
+    else if (VIDEO_FILE.test(path)) found.push({ kind: "video", src: href, name });
+    else found.push({ kind: "link", href, name: href.replace(/^https?:\/\/(www\.)?/, "") });
+  }
+  for (const [, path, ext] of text.replace(WEB_LINK, " ").matchAll(ANY_PATH)) {
+    const name = path!.split("/").at(-1)!;
+    if (IMAGE_FILE.test(path!)) found.push({ kind: "image", src: mediaSrc(path!), name });
+    else if (VIDEO_FILE.test(path!)) found.push({ kind: "video", src: mediaSrc(path!), name });
+    else if (KEPT_FILE.test(ext!)) found.push({ kind: "file", path: path!, name });
+  }
+  return found;
+}

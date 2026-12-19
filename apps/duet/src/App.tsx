@@ -55,7 +55,7 @@ import {
 } from "./connection.ts";
 import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
 import { canDictate, useDictation } from "./dictation.ts";
-import { findResult, VIDEO_FILE } from "./result.ts";
+import { findResources, findResult, type Resource, VIDEO_FILE } from "./result.ts";
 import { RichText } from "./RichText.tsx";
 import {
   ATTACHMENTS_ONLY,
@@ -250,6 +250,7 @@ export function App() {
   // Until both lists arrive, a remembered channel missing from them may just not be loaded yet.
   const [loaded, setLoaded] = useState({ tasks: false, channels: false });
   const [channelSheet, setChannelSheet] = useState<"new" | "edit" | null>(null);
+  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [exitWarned, setExitWarned] = useState(false);
   // What the phone's Back does now: close the top layer, or say one more Back leaves the app.
   const closeTop = useEffectEvent(() => {
@@ -257,6 +258,7 @@ export function App() {
     else if (openTask !== null) setOpenTask(null);
     else if (agentOpen !== null) setAgentOpen(null);
     else if (channelSheet !== null) setChannelSheet(null);
+    else if (resourcesOpen) setResourcesOpen(false);
     else if (sessionsOpen) setSessionsOpen(false);
     else if (tab !== "chat") setTab("chat");
     else return false;
@@ -617,7 +619,7 @@ export function App() {
     );
   }
 
-  const panel = sessionsOpen || task !== null || agentOpen !== null;
+  const panel = sessionsOpen || resourcesOpen || task !== null || agentOpen !== null;
   // On a wide screen sessions open beside the chat, so only the channel dialog covers it.
   const sheetOpen = channelSheet !== null || (panel && !wide);
   /** The channel for a folder: the one on its project, else "Mọi thứ". */
@@ -668,6 +670,10 @@ export function App() {
             busy={busy}
             onMenu={() => setDrawer(true)}
             onChannelInfo={() => setChannelSheet("edit")}
+            onResources={() => {
+              setSessionsOpen(false);
+              setResourcesOpen(true);
+            }}
             onRestart={(mode) =>
               openChannelSession(channel.id, channel.title, mode).then((opened) => {
                 setSessions((current) => ({ ...current, [channel.id]: opened.threadId }));
@@ -733,6 +739,14 @@ export function App() {
             setTab("chat");
             setDrafts((current) => ({ ...current, [MAIN_CHANNEL_ID]: "Mở một phiên mới để " }));
           }}
+        />
+      ) : null}
+      {resourcesOpen ? (
+        <ResourcesSheet
+          key={channel.id}
+          messages={messages}
+          connection={connection}
+          onClose={() => setResourcesOpen(false)}
         />
       ) : null}
       {channelSheet !== null ? (
@@ -1356,6 +1370,7 @@ function ChatView(props: {
   readonly busy: boolean;
   readonly onMenu: () => void;
   readonly onChannelInfo: () => void;
+  readonly onResources: () => void;
   /** Starts the channel's secretary over in a new session. */
   readonly onRestart: (mode: "blank" | "remember") => Promise<void>;
   readonly onOpenTask: (threadId: string) => void;
@@ -1482,28 +1497,35 @@ function ChatView(props: {
             </small>
           </span>
         </button>
-        {isMain ? null : (
-          <MoreMenu
-            items={[
-              { label: "Sửa kênh", run: async () => props.onChannelInfo() },
-              {
-                label: "Bắt đầu phiên mới",
-                choices: [
+        <MoreMenu
+          items={[
+            {
+              label: "Tài nguyên",
+              detail: "Link, ảnh, video và tệp trong cuộc trò chuyện",
+              run: async () => props.onResources(),
+            },
+            ...(isMain
+              ? []
+              : [
+                  { label: "Sửa kênh", run: async () => props.onChannelInfo() },
                   {
-                    label: "Nhớ việc cũ",
-                    detail: "Thư ký mới đọc sổ nhớ và chat gần đây rồi làm tiếp.",
-                    run: () => props.onRestart("remember"),
+                    label: "Bắt đầu phiên mới",
+                    choices: [
+                      {
+                        label: "Nhớ việc cũ",
+                        detail: "Thư ký mới đọc sổ nhớ và chat gần đây rồi làm tiếp.",
+                        run: () => props.onRestart("remember"),
+                      },
+                      {
+                        label: "Bắt đầu trắng",
+                        detail: "Thư ký mới không nhớ gì, sổ nhớ của kênh bị xoá.",
+                        run: () => props.onRestart("blank"),
+                      },
+                    ],
                   },
-                  {
-                    label: "Bắt đầu trắng",
-                    detail: "Thư ký mới không nhớ gì, sổ nhớ của kênh bị xoá.",
-                    run: () => props.onRestart("blank"),
-                  },
-                ],
-              },
-            ]}
-          />
-        )}
+                ]),
+          ]}
+        />
       </TopBar>
       <main
         className="feed"
@@ -1999,6 +2021,203 @@ function SentFile(props: {
       <span className="attach-name">{attachment.name}</span>
       <span className="me-file-size">{fileSize(attachment.sizeBytes)}</span>
     </a>
+  );
+}
+
+type Found = Resource | { readonly kind: "sent"; readonly attachment: ChatAttachment };
+type FoundKind = Resource["kind"];
+
+const kindOf = (found: Found): FoundKind =>
+  found.kind === "sent" ? (found.attachment.type === "image" ? "image" : "file") : found.kind;
+
+const RESOURCE_TABS: ReadonlyArray<readonly [FoundKind | "all", string]> = [
+  ["all", "Tất cả"],
+  ["image", "Ảnh"],
+  ["video", "Video"],
+  ["link", "Link"],
+  ["file", "Tệp"],
+];
+
+// A picture the server will not give (outside any project, gone) is left out, not an empty tile.
+function ResourceTile(props: { readonly found: Resource & { readonly kind: "image" | "video" } }) {
+  const [broken, setBroken] = useState(false);
+  const [near, setNear] = useState(false);
+  const tileRef = useRef<HTMLAnchorElement>(null);
+  // A video's first frame costs a download; dozens at once would eat a phone's data plan.
+  useEffect(() => {
+    const tile = tileRef.current;
+    if (tile === null || props.found.kind !== "video") return;
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setNear(true);
+      },
+      { rootMargin: "300px" },
+    );
+    watch.observe(tile);
+    return () => watch.disconnect();
+  }, [props.found.kind]);
+  if (broken) return null;
+  const { found } = props;
+  return (
+    <a
+      ref={tileRef}
+      className="res-tile"
+      href={found.src}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={found.name}
+    >
+      {found.kind === "image" ? (
+        <img src={found.src} alt={found.name} loading="lazy" onError={() => setBroken(true)} />
+      ) : (
+        <>
+          <video
+            src={near ? found.src : undefined}
+            preload="metadata"
+            muted
+            playsInline
+            onError={() => setBroken(true)}
+          />
+          <span className="res-play">
+            <Icon name="play" size={18} />
+          </span>
+        </>
+      )}
+    </a>
+  );
+}
+
+/** Links, pictures, videos and files the conversation was given or made, newest first. */
+function ResourcesSheet(props: {
+  readonly messages: ReadonlyArray<MainMessage>;
+  readonly connection: DuetConnection | null;
+  readonly onClose: () => void;
+}) {
+  const [show, setShow] = useState<FoundKind | "all">("all");
+  const [copied, setCopied] = useState<string | null>(null);
+  const seen = new Set<string>();
+  const found: Array<Found> = [];
+  for (const message of props.messages.toReversed()) {
+    for (const attachment of message.attachments ?? []) {
+      if (seen.has(attachment.id)) continue;
+      seen.add(attachment.id);
+      found.push({ kind: "sent", attachment });
+    }
+    for (const resource of findResources(message.text)) {
+      const key =
+        resource.kind === "link"
+          ? resource.href
+          : resource.kind === "file"
+            ? resource.path
+            : resource.src;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push(resource);
+    }
+  }
+  const shown = found.filter((item) => show === "all" || kindOf(item) === show);
+  const count = (kind: FoundKind | "all") =>
+    kind === "all" ? found.length : found.filter((item) => kindOf(item) === kind).length;
+  const sentImages = shown.flatMap((item) =>
+    item.kind === "sent" && item.attachment.type === "image" ? [item.attachment] : [],
+  );
+  const sentFiles = shown.flatMap((item) =>
+    item.kind === "sent" && item.attachment.type !== "image" ? [item.attachment] : [],
+  );
+  const media = shown.flatMap((item) =>
+    item.kind === "image" || item.kind === "video" ? [item] : [],
+  );
+  const rows = shown.flatMap((item) =>
+    item.kind === "link" || item.kind === "file" ? [item] : [],
+  );
+  return (
+    <section className="sheet" aria-label="Tài nguyên">
+      <div className="grab" />
+      <header className="sheet-head">
+        <button type="button" className="icon-btn" aria-label="Đóng" onClick={props.onClose}>
+          <Icon name="close" />
+        </button>
+        <b>Tài nguyên</b>
+        <span className="icon-btn" />
+      </header>
+      {found.length === 0 ? (
+        <p className="empty">Chưa có link, ảnh, video hay tệp nào trong cuộc trò chuyện này.</p>
+      ) : (
+        <div className="res-tabs">
+          {RESOURCE_TABS.filter(([kind]) => count(kind) > 0).map(([kind, label]) => (
+            <button
+              key={kind}
+              type="button"
+              className={`chip${show === kind ? " on" : ""}`}
+              aria-pressed={show === kind}
+              onClick={() => setShow(kind)}
+            >
+              {label} {count(kind)}
+            </button>
+          ))}
+        </div>
+      )}
+      {sentImages.length + media.length > 0 ? (
+        <div className="res-grid">
+          {sentImages.map((attachment) => (
+            <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
+          ))}
+          {media.map((item) => (
+            <ResourceTile key={item.src} found={item} />
+          ))}
+        </div>
+      ) : null}
+      {sentFiles.length > 0 ? (
+        <div className="res-files">
+          {sentFiles.map((attachment) => (
+            <SentFile key={attachment.id} attachment={attachment} connection={props.connection} />
+          ))}
+        </div>
+      ) : null}
+      {rows.length > 0 ? (
+        <div className="list res-list">
+          {rows.map((item) =>
+            item.kind === "link" ? (
+              <a key={item.href} className="row" href={item.href} target="_blank" rel="noreferrer">
+                <span className="tile tone-sky">
+                  <Icon name="globe" size={18} />
+                </span>
+                <span className="grow ellipsis">
+                  <b className="ellipsis">{item.name.split("/")[0]}</b>
+                  <small>
+                    <span className="ellipsis">{item.name}</span>
+                  </small>
+                </span>
+              </a>
+            ) : (
+              // The phone cannot open a path on the computer; it copies it to paste elsewhere.
+              <button
+                key={item.path}
+                type="button"
+                className="row"
+                onClick={() =>
+                  void copyText(item.path).then((done) => setCopied(done ? item.path : null))
+                }
+              >
+                <span className="tile tone-amber">
+                  <Icon name="file" size={18} />
+                </span>
+                <span className="grow ellipsis">
+                  <b className="ellipsis">{item.name}</b>
+                  <small>
+                    <span className="ellipsis">
+                      {copied === item.path
+                        ? "Đã chép đường dẫn"
+                        : item.path.slice(0, -item.name.length - 1)}
+                    </span>
+                  </small>
+                </span>
+              </button>
+            ),
+          )}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
