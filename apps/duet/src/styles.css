@@ -2471,13 +2471,21 @@ button.link {
 }
 
 /* Tài nguyên: media as square tiles, links and files as rows. */
+/* One row that slides sideways, as the Claude app's filters do. */
 .res-tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   padding: 4px 14px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.res-tabs::-webkit-scrollbar {
+  display: none;
 }
 .res-tabs .chip {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
