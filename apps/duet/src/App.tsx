@@ -1871,6 +1871,20 @@ const named = (file: File, index: number) => {
   return new File([file], `anh-dan-${stamp}-${index + 1}.${ext}`, { type: file.type });
 };
 
+/** Pasted text this long goes as a .txt card, as in the Claude app, not into the box. */
+const isLongPaste = (text: string) => text.length > 1500 || text.split("\n").length > 30;
+
+/** A long paste as a file named after its first words, so the card says what it holds. */
+const pastedText = (text: string) => {
+  const head = text
+    .trim()
+    .split("\n")[0]
+    ?.replace(/[\\/:*?"<>|]/g, " ")
+    .trim()
+    .slice(0, 40);
+  return new File([text], `${head || "doan-dan"}.txt`, { type: "text/plain" });
+};
+
 /** The badge on an attachment: its extension, as the Claude app shows it. */
 const fileKind = (name: string) => {
   const dot = name.lastIndexOf(".");
@@ -2212,7 +2226,14 @@ function Composer(props: {
               const file = item.kind === "file" ? item.getAsFile() : null;
               return file === null ? [] : [file];
             });
-            if (pasted.length === 0 || props.onUpload === undefined) return;
+            if (props.onUpload === undefined) return;
+            if (pasted.length === 0) {
+              const text = event.clipboardData.getData("text/plain");
+              if (!isLongPaste(text)) return;
+              event.preventDefault();
+              pick([pastedText(text)]);
+              return;
+            }
             // Pasted pictures come without names, or all as "image.png".
             event.preventDefault();
             pick(pasted.map((file, index) => named(file, index)));

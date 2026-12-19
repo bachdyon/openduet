@@ -35,6 +35,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Ảnh viết dạng `![](</đường dẫn.png>)` và ảnh Codex tự vẽ (`~/.codex/generated_images`) hiện được;
   ảnh không tải được thì ẩn, không để khoảng trống.
 - Dán một hoặc nhiều ảnh vào ô nhắn (chat chính và phiên phụ): lên khay như ảnh chọn từ máy, không dán chữ lạ.
+- Dán chữ dài (trên 1.500 ký tự hoặc 30 dòng): thành thẻ TXT mang tên dòng đầu, ô nhắn vẫn trống;
+  gửi đi thì trợ lý đọc được nguyên văn. Dán chữ ngắn vẫn vào thẳng ô nhắn.
 - Ảnh và video của agent (dòng ảnh markdown hoặc đường dẫn trong `code`): ảnh hiện ngay, video thành trình phát, chạy và tua được trên điện thoại; file ngoài thư mục dự án không hiện.
 - Nút micro cạnh nút Gửi: nói tiếng Việt thì chữ hiện vào ô nhập và nối tiếp chữ đang có; không viết hoa đầu mỗi cụm (trừ tên riêng, chữ viết tắt); bấm lại hoặc Gửi thì dừng.
 - Nhấn giữ tin: Sao chép (chữ thuần, không kèm thẻ) và Chọn văn bản.
