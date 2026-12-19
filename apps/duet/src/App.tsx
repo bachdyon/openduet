@@ -3584,14 +3584,17 @@ function SessionsSheet(props: {
           <Icon name="close" />
         </button>
         <b>Phiên</b>
-        <span className="icon-btn" />
+        <button
+          type="button"
+          className="icon-btn add-btn"
+          aria-label="Phiên mới"
+          onClick={props.onNew}
+        >
+          <Icon name="plus" />
+        </button>
       </header>
-      <button type="button" className="new-session" onClick={props.onNew}>
-        <Icon name="plus" />
-        Phiên mới
-      </button>
       {isMain ? null : (
-        <div className="scope-chips" role="radiogroup" aria-label="Lọc phiên">
+        <div className="segmented" role="radiogroup" aria-label="Lọc phiên">
           <button
             type="button"
             role="radio"

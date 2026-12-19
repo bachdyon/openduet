@@ -770,20 +770,6 @@ code {
   place-items: center;
   flex: none;
 }
-.new-session {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 14px 4px;
-  width: calc(100% - 28px);
-  height: 52px;
-  padding: 0 16px;
-  border-radius: 18px;
-  background: var(--card);
-  box-shadow: var(--sh);
-  font-size: 16px;
-  font-weight: 500;
-}
 .sheet > div {
   max-width: calc(2 * var(--col));
 }
@@ -2366,46 +2352,52 @@ button.link {
   font-size: 14px;
   white-space: nowrap;
 }
-.scope-chips {
+/* The session list's two scopes, as one control under the title. */
+.segmented {
   display: flex;
-  gap: 8px;
-  margin: 0 16px 6px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: #e9e4dc;
 }
-.scope-chips button {
+.sheet > .segmented {
+  width: calc(100% - 28px);
+  max-width: calc(2 * var(--col) - 28px);
+  margin: 2px auto 8px;
+}
+.segmented button {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 18px;
-  border: 1px solid var(--line, #e4dfd7);
-  background: transparent;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 11px;
   color: var(--ink2);
   font-size: 14px;
 }
-.scope-chips button.on {
+.segmented button.on {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgb(31 30 28 / 0.12);
+}
+.add-btn {
   background: var(--ink);
-  border-color: var(--ink);
   color: #fff;
+  width: 38px;
+  height: 38px;
+  margin: 3px;
 }
-/* Inside a sheet these keep the sheet's centred column, as everything else in it does. */
-.sheet > .new-session {
-  max-width: calc(2 * var(--col) - 28px);
-  margin: 8px auto 4px;
-}
-.sheet > .scope-chips {
-  width: calc(100% - 32px);
-  max-width: calc(2 * var(--col) - 32px);
-  margin: 0 auto 6px;
-}
-.scope-chips .tile {
+.segmented .tile {
   width: 20px;
   height: 20px;
   flex: none;
   overflow: hidden;
 }
-.scope-chips .tile svg {
+.segmented .tile svg {
   width: 20px;
   height: 20px;
 }
