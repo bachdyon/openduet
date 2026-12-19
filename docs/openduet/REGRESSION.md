@@ -39,6 +39,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   dòng, mới nhất trước, lọc theo loại có đếm số. Bấm tệp trên máy thì chép đường dẫn. Video chỉ tải khi
   cuộn gần tới. Màn hình rộng thì mở ở khung bên phải. Nút lọc có biểu tượng, nằm một dòng vuốt ngang; nút góc phải đổi lưới
   sang danh sách (ảnh có ảnh nhỏ, mọi mục một dòng) và nhớ lựa chọn sau khi tải lại.
+- Trả lời có link tới tệp mp3 trên máy (`[▶ Nghe](/…/01.mp3)`): bấm là phát ngay trong chat, nút đổi
+  "❚❚ Dừng", bấm giọng khác thì giọng trước dừng. Ảnh markdown trỏ tới mp3 hiện thanh phát âm thanh.
 - Dán chữ dài (trên 1.500 ký tự hoặc 30 dòng): thành thẻ TXT mang tên dòng đầu, ô nhắn vẫn trống;
   gửi đi thì trợ lý đọc được nguyên văn. Dán chữ ngắn vẫn vào thẳng ô nhắn.
 - Ảnh và video của agent (dòng ảnh markdown hoặc đường dẫn trong `code`): ảnh hiện ngay, video thành trình phát, chạy và tua được trên điện thoại; file ngoài thư mục dự án không hiện.

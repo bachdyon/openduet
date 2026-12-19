@@ -121,17 +121,23 @@ const taskMessagesRoute = HttpRouter.add(
   ),
 );
 
-// Agents show pictures and videos as markdown images of files on this machine; the phone gets them
-// here. Only media, and only inside a project folder or the folder where Codex keeps the pictures
+// Agents show pictures, videos and sound clips as markdown of files on this machine; the phone gets
+// them here. Only media, and only inside a project folder or the folder where Codex keeps the pictures
 // it draws: no SVG, which could run script on this origin.
 const IMAGE_EXTENSIONS = new Set([...SAFE_IMAGE_FILE_EXTENSIONS].filter((ext) => ext !== ".svg"));
-const VIDEO_TYPES: Record<string, string> = {
+// Served in byte ranges, so the phone can seek in them.
+const STREAMED_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".m4v": "video/mp4",
   ".mov": "video/quicktime",
   ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
 };
-const isMedia = (ext: string) => IMAGE_EXTENSIONS.has(ext) || ext in VIDEO_TYPES;
+const isMedia = (ext: string) => IMAGE_EXTENSIONS.has(ext) || ext in STREAMED_TYPES;
 const imageType = (ext: string) =>
   `image/${ext === "jpg" ? "jpeg" : ext === "ico" ? "x-icon" : ext === "tif" ? "tiff" : ext}`;
 
@@ -176,7 +182,7 @@ const mediaRoute = HttpRouter.add(
       if (!inside) return notFound();
       const ext = path.extname(real).toLowerCase();
       const headers = { "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" };
-      const video = VIDEO_TYPES[ext];
+      const video = STREAMED_TYPES[ext];
       if (video === undefined) {
         return yield* HttpServerResponse.file(real, {
           contentType: imageType(ext.slice(1)),
