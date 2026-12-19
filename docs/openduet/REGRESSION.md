@@ -63,6 +63,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Phiên phụ
 
+- Mở một phiên phụ, bấm tên (có bút chì) để sửa: Enter hoặc bấm ra ngoài thì lưu, tên mới hiện ngay ở đầu
+  phiên và trong tab Phiên; Esc hoặc để trống thì giữ tên cũ.
+
 - Phiên phụ còn chạy mà thư ký đã trả lời thêm sau thẻ của nó: cuối chat vẫn có dòng phiên đó đang làm, bấm vào mở phiên.
   Bạn nhắn việc khác sau khi phiên đó bắt đầu lượt đang chạy thì dòng đó không hiện ở cuối chat nữa.
 

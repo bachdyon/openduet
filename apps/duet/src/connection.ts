@@ -57,6 +57,8 @@ export interface DuetConnection {
   ) => Promise<void>;
   /** Takes back a message still waiting behind the running turn. */
   readonly cancelQueued: (threadId: string, runId: string) => Promise<void>;
+  /** Gives a session a name of the user's own. */
+  readonly rename: (threadId: string, title: string) => Promise<void>;
   /** Stores a file on the server, ready to go with a message. */
   readonly upload: (file: File) => Promise<ChatAttachment>;
   /** A short-lived address that shows an attachment already sent. */
@@ -361,6 +363,13 @@ export function connect(
             : { dispatchMode: { type: "start_immediately" } as const }),
       });
     },
+    rename: (target, title) =>
+      dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make(`duet:${newId()}`),
+        threadId: ThreadId.make(target),
+        title,
+      }),
     cancelQueued: (target, runId) =>
       dispatch({
         type: "queued-run.cancel",

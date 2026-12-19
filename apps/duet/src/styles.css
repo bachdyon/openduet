@@ -806,6 +806,30 @@ code {
   font-size: 16.5px;
   font-weight: 600;
 }
+.title-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.title-edit .icon {
+  flex: none;
+  color: var(--ink3);
+}
+.title-input {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 16.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  margin: -3px 0 1px -8px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+}
 .detail-head small {
   display: flex;
   align-items: center;

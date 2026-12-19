@@ -3838,6 +3838,17 @@ function SessionSheet(props: {
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState(() => takeDraft(`task:${task.threadId}`));
   const live = task.status === "running" || task.status === "waiting";
+  // The new name shows at once; the list catches up when it is read again.
+  const [renamed, setRenamed] = useState<string | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const title = renamed ?? task.title;
+  const saveName = () => {
+    const next = naming?.trim() ?? "";
+    setNaming(null);
+    if (next === "" || next === title || props.connection === null) return;
+    setRenamed(next);
+    props.connection.rename(task.threadId, next).then(props.onSent, () => setRenamed(null));
+  };
 
   // Reads the sub-session's conversation, again every few seconds while it is working.
   useEffect(() => {
@@ -3940,7 +3951,31 @@ function SessionSheet(props: {
           <Icon name="back" />
         </button>
         <span className="grow">
-          <b className="ellipsis">{task.title}</b>
+          {naming === null ? (
+            <button
+              type="button"
+              className="title-edit"
+              aria-label={`Đổi tên phiên ${title}`}
+              onClick={() => setNaming(title)}
+            >
+              <b className="ellipsis">{title}</b>
+              <Icon name="pencil" size={15} />
+            </button>
+          ) : (
+            <input
+              className="title-input"
+              value={naming}
+              aria-label="Tên phiên"
+              autoFocus
+              enterKeyHint="done"
+              onChange={(event) => setNaming(event.target.value)}
+              onBlur={saveName}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) saveName();
+                if (event.key === "Escape") setNaming(null);
+              }}
+            />
+          )}
           <small>
             <ProviderMark provider={task.provider} variant="inline" />
             <span className={`tone-text-${taskTone(task)}`}>{taskLabel(task)}</span>
