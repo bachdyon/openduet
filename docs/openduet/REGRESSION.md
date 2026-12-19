@@ -65,6 +65,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 - Sửa kênh: 12 chấm màu và một ô cầu vồng để tự chọn màu; chấm đang chọn có vòng viền. Màu tối thì
   gợn sóng trên đĩa thành trắng. Lưu xong, tải lại vẫn giữ màu (kể cả màu tự chọn).
+- Phiên phụ kết thúc lượt nhưng còn lệnh chạy nền (vd 3 phiên `claude -p`): phiên vẫn hiện "Chạy nền 3
+  việc" (đầu phiên, danh sách Phiên, dấu kênh gợn sóng) cho tới khi các lệnh đó xong.
 - Kênh có phiên phụ đang làm: dấu ≈ của kênh (danh sách kênh, đầu chat) gợn sóng và màu nháy nhẹ theo nhịp; hết việc thì đứng yên.
 
 - Mở một phiên phụ, bấm tên (có bút chì) để sửa: Enter hoặc bấm ra ngoài thì lưu, tên mới hiện ngay ở đầu

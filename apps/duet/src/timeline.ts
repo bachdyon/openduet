@@ -376,4 +376,7 @@ export const taskTone = (task: DuetTask) =>
         ? "muted"
         : "run";
 
-export const taskLabel = (task: DuetTask) => TASK_STATUS[task.status];
+export const taskLabel = (task: DuetTask) =>
+  task.status === "running" && (task.background ?? 0) > 0
+    ? `Chạy nền ${task.background} việc`
+    : TASK_STATUS[task.status];

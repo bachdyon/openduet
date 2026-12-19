@@ -13,6 +13,8 @@ export interface DuetTask {
   readonly createdAt: string;
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
+  /** Commands left running in the background after its turn; absent from older servers. */
+  readonly background?: number;
   readonly startedAt: string | null;
   /** When the secretary sent it more work after launching it. */
   readonly followUps?: ReadonlyArray<string>;
