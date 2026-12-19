@@ -1428,12 +1428,15 @@ function ChatView(props: {
     }
   }
   // Replies after a running session's newest card push it out of sight, so the feed ends with its
-  // running line again.
+  // running line again; only while it works on what the user last asked, not on older work.
   const newestReplyId = items.findLast((item) => item.kind === "assistant")?.id;
+  const lastAskedAt =
+    props.messages.findLast((message) => message.role === "user" && message.authored)?.at ?? 0;
   const running = tasks.filter(
     (task) =>
       task.status === "running" &&
       launchedHere(task) &&
+      Date.parse(task.startedAt ?? task.createdAt) >= lastAskedAt &&
       (carded.has(task.threadId)
         ? newestCard.get(task.threadId) !== newestReplyId
         : task.parent !== props.threadId),

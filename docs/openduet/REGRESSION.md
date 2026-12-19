@@ -64,6 +64,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 ## Phiên phụ
 
 - Phiên phụ còn chạy mà thư ký đã trả lời thêm sau thẻ của nó: cuối chat vẫn có dòng phiên đó đang làm, bấm vào mở phiên.
+  Bạn nhắn việc khác sau khi phiên đó bắt đầu lượt đang chạy thì dòng đó không hiện ở cuối chat nữa.
 
 - Phiên lỗi vì Codex đang mở cuộc đó ở app khác: hiện đúng lý do, không tự gửi "làm tiếp… lỗi kết nối";
   đóng ở app kia thì tin đang chờ tự gửi lại.
