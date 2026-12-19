@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import * as DateTime from "effect/DateTime";
 import {
+  Fragment,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -101,6 +102,53 @@ const ago = (iso: string | null) => {
   const days = Math.max(1, Math.round(minutes / (24 * 60)));
   return days === 1 ? `hôm qua lúc ${clock.format(at)}` : `${days} ngày trước`;
 };
+
+// One clock for every message time, ticking twice a minute while any is on screen.
+const minuteTick = {
+  now: 0,
+  listeners: new Set<() => void>(),
+  timer: 0,
+};
+const onMinute = (listener: () => void) => {
+  minuteTick.listeners.add(listener);
+  if (minuteTick.listeners.size === 1) {
+    minuteTick.timer = window.setInterval(() => {
+      minuteTick.now = 0;
+      for (const notify of minuteTick.listeners) notify();
+    }, 30_000);
+  }
+  return () => {
+    minuteTick.listeners.delete(listener);
+    if (minuteTick.listeners.size > 0) return;
+    window.clearInterval(minuteTick.timer);
+    minuteTick.now = 0;
+  };
+};
+
+// Read once per tick (0 marks it stale), so every render within a tick sees the same time.
+const readMinute = () => {
+  // oxlint-disable-next-line effecttsgo/global-date -- a display clock outside an Effect runtime
+  if (minuteTick.now === 0) minuteTick.now = Date.now();
+  return minuteTick.now;
+};
+
+/** "vài giây trước", "4 giờ trước", "1 ngày 20 giờ trước", "3 ngày trước". */
+const timeAgo = (at: number, now: number) => {
+  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
+  if (minutes < 1) return "vài giây trước";
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return days < 3 && rest > 0 ? `${days} ngày ${rest} giờ trước` : `${days} ngày trước`;
+};
+
+function MessageTime(props: { readonly at: number; readonly mine?: boolean }) {
+  const now = useSyncExternalStore(onMinute, readMinute);
+  if (!Number.isFinite(props.at) || props.at <= 0) return null;
+  return <p className={`msg-time${props.mine ? " mine" : ""}`}>{timeAgo(props.at, now)}</p>;
+}
 
 /** How long a running session has been at it: "vừa nãy" would read as finished. */
 const runningFor = (iso: string | null) => {
@@ -1557,12 +1605,14 @@ function ChatView(props: {
         {items.map((item) => {
           if (item.kind === "user") {
             return (
-              <UserBubble
-                key={item.id}
-                text={item.text}
-                attachments={item.attachments}
-                connection={props.connection}
-              />
+              <Fragment key={item.id}>
+                <UserBubble
+                  text={item.text}
+                  attachments={item.attachments}
+                  connection={props.connection}
+                />
+                <MessageTime at={item.at} mine />
+              </Fragment>
             );
           }
           const header = headers.has(item.id) ? item.reports : [];
@@ -1592,6 +1642,7 @@ function ChatView(props: {
                     />
                   ))}
               </div>
+              <MessageTime at={item.at} />
               {item.id === lastReplyId ? (
                 <Suggestions
                   text={item.text}
@@ -4030,23 +4081,28 @@ function SessionSheet(props: {
               : `Lượt chạy bị ngắt ${message.resumes} lần, hệ thống tự chạy tiếp`}
           </p>
         ) : message.role === "assistant" ? (
-          <div key={message.id} className="ai">
-            <div className="rt-body">
-              <RichText text={message.text} />
+          <Fragment key={message.id}>
+            <div className="ai">
+              <div className="rt-body">
+                <RichText text={message.text} />
+              </div>
             </div>
-          </div>
+            <MessageTime at={Date.parse(message.createdAt)} />
+          </Fragment>
         ) : message.fromAgent ? (
           <p key={message.id} className="origin">
             <Icon name="reply" size={15} />
             Thư ký nhắn thêm: {message.text.slice(0, 140)}
           </p>
         ) : (
-          <UserBubble
-            key={message.id}
-            text={message.text}
-            attachments={message.attachments}
-            connection={props.connection}
-          />
+          <Fragment key={message.id}>
+            <UserBubble
+              text={message.text}
+              attachments={message.attachments}
+              connection={props.connection}
+            />
+            <MessageTime at={Date.parse(message.createdAt)} mine />
+          </Fragment>
         ),
       )}
       {pending

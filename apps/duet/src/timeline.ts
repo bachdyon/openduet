@@ -22,12 +22,14 @@ export type TimelineItem =
       readonly kind: "user";
       readonly id: string;
       readonly text: string;
+      readonly at: number;
       readonly attachments?: ReadonlyArray<ChatAttachment>;
     }
   | {
       readonly kind: "assistant";
       readonly id: string;
       readonly text: string;
+      readonly at: number;
       /** The sub-session this reply reports on. */
       readonly task: DuetTask | null;
       /**
@@ -132,6 +134,7 @@ export function buildTimeline(
           kind: "user",
           id: message.id,
           text: stripChannelPrefix(message.text),
+          at: message.at,
           ...(message.attachments === undefined ? {} : { attachments: message.attachments }),
           channelTitle: replyingToChannel,
         });
@@ -167,6 +170,7 @@ export function buildTimeline(
       kind: "assistant",
       id: message.id,
       text: message.text,
+      at: message.at,
       task: answersUser ? null : about,
       reports,
       launched,
