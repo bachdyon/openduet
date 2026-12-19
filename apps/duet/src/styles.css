@@ -303,9 +303,9 @@ code {
 /* Inset by padding: the sheet's own rule resets its children's side margins. */
 .msg-time {
   margin: -4px 0 6px;
-  padding: 0 22px;
-  font-size: 12px;
-  color: var(--muted);
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--ink3);
 }
 .msg-time.mine {
   text-align: right;
@@ -384,6 +384,9 @@ code {
   box-shadow: var(--sh);
   font-size: 14.5px;
   width: calc(100% - 32px);
+}
+.running .muted {
+  font-size: 13px;
 }
 .ask {
   margin: 8px 16px;
