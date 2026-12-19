@@ -101,6 +101,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   - Tab Việc và thẻ ở chat không còn hiện đề xuất hay kết quả của bước cũ.
 - Tab Máy, mục Trò chuyện, bật "Bấm gợi ý để sửa trước khi gửi": bấm nút gợi ý dưới tin thì chữ
   vào ô nhắn tin, bàn phím bật, chưa gửi và nút vẫn còn. Tắt đi thì bấm là gửi luôn như cũ.
+  Đổi trên máy này thì máy kia (tải lại) cũng theo; máy chưa từng đổi giữ lựa chọn cũ của nó.
 - Phiên phụ thư ký giao mà xong (hoặc lỗi) thật sự vẫn được báo đúng một lần; lượt do theo dõi
   (monitor) hết hạn không sinh báo cáo mới.
 - Video trong báo cáo (dòng ảnh markdown trỏ tới .mp4/.mov/.webm) phát và tua được trên điện thoại,

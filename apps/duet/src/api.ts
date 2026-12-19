@@ -107,6 +107,8 @@ export interface ChannelState {
   readonly channels: ReadonlyArray<StoredChannel>;
   readonly hiddenProjects: ReadonlyArray<string>;
   readonly doneTodos: ReadonlyArray<string>;
+  /** `null` until set on any device; absent from a server older than the shared setting. */
+  readonly todoTap?: "send" | "fill" | null;
   readonly projects: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
@@ -222,6 +224,11 @@ export async function openChannelSession(
 
 export async function setTodoDone(id: string, done: boolean): Promise<void> {
   const response = await postJson("/api/duet/todos/done", { id, done });
+  if (!response.ok) throw new Error("Không lưu được");
+}
+
+export async function saveTodoTap(todoTap: "send" | "fill"): Promise<void> {
+  const response = await postJson("/api/duet/todo-tap", { todoTap });
   if (!response.ok) throw new Error("Không lưu được");
 }
 

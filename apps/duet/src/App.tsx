@@ -41,6 +41,7 @@ import {
   makeAgentProject,
   removeChannel,
   saveChannel,
+  saveTodoTap,
   setTodoDone,
 } from "./api.ts";
 import {
@@ -556,12 +557,13 @@ export function App() {
         throw cause;
       });
   };
-  const [todoTap, setTodoTapState] = useState<"send" | "fill">(() =>
-    localStorage.getItem(TODO_TAP_KEY) === "fill" ? "fill" : "send",
-  );
+  // Kept on the server so every device taps the same way; this device's copy covers loading.
+  const todoTap =
+    stored.todoTap ?? (localStorage.getItem(TODO_TAP_KEY) === "fill" ? "fill" : "send");
   const setTodoTap = (next: "send" | "fill") => {
     localStorage.setItem(TODO_TAP_KEY, next);
-    setTodoTapState(next);
+    setStored((current) => ({ ...current, todoTap: next }));
+    void saveTodoTap(next).catch(() => refreshChannels());
   };
   const doTodo = (text: string) => {
     goTab("chat");
