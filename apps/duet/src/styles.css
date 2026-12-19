@@ -2365,6 +2365,16 @@ button.link {
   border-color: var(--ink);
   color: #fff;
 }
+/* Inside a sheet these keep the sheet's centred column, as everything else in it does. */
+.sheet > .new-session {
+  max-width: calc(2 * var(--col) - 28px);
+  margin: 8px auto 4px;
+}
+.sheet > .scope-chips {
+  width: calc(100% - 32px);
+  max-width: calc(2 * var(--col) - 32px);
+  margin: 0 auto 6px;
+}
 .scope-chips .tile {
   width: 20px;
   height: 20px;

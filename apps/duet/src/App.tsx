@@ -3640,7 +3640,7 @@ function SessionsSheet(props: {
                       {task.approval !== null
                         ? `xin ${approvalLabel(task.approval.kind)}`
                         : task.status === "running"
-                          ? `đang làm, ${runningFor(task.startedAt)}`
+                          ? ["đang làm", runningFor(task.startedAt)].filter(Boolean).join(", ")
                           : `${taskLabel(task).toLowerCase()} ${ago(task.completedAt ?? task.startedAt)}`}
                     </small>
                   </span>
