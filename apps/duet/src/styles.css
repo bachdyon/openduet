@@ -2539,8 +2539,10 @@ button.link {
   background: rgb(20 18 16 / 0.6);
   color: #fff;
 }
+/* Inset like the grid above it, whose 14px padding sits inside the same column cap. */
 .sheet > .res-list {
   width: calc(100% - 28px);
+  max-width: calc(2 * var(--col) - 28px);
   margin: 0 auto 16px;
 }
 a.row {
