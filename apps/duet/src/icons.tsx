@@ -196,7 +196,8 @@ export function HashMark(props: {
   const light = inkOn(fill) !== INK;
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
-      <circle cx="14" cy="17" r="12" fill={fill} />
+      {/* The disc dims a little on the off beat, so a working channel blinks softly. */}
+      <circle cx="14" cy="17" r="12" fill={fill} fillOpacity={step === 0 ? 1 : 0.62} />
       <path d={waves} stroke={INK} {...STROKE} />
       {/* On a dark disc only the part of the waves over it turns white; the rest stays ink. */}
       {light ? (
