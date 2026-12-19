@@ -53,7 +53,15 @@ import {
   type SignInRefusal,
   signInAsOwner,
 } from "./connection.ts";
-import { HashMark, Icon, type IconName, ProviderMark, providerName } from "./icons.tsx";
+import {
+  HashMark,
+  Icon,
+  type IconName,
+  MARK_TONES,
+  markFill,
+  ProviderMark,
+  providerName,
+} from "./icons.tsx";
 import { canDictate, useDictation } from "./dictation.ts";
 import { findResources, findResult, type Resource, VIDEO_FILE } from "./result.ts";
 import { RichText } from "./RichText.tsx";
@@ -938,24 +946,20 @@ export function App() {
   );
 }
 
+// A channel with no colour of its own draws one of the first six, so older channels keep theirs.
 const CHANNEL_TONES = ["violet", "sky", "sage", "amber", "rose", "clay"] as const;
 type ChannelTone = (typeof CHANNEL_TONES)[number];
-const TONE_NAMES: Record<ChannelTone, string> = {
-  violet: "Tím",
-  sky: "Xanh dương",
-  sage: "Xanh lá",
-  amber: "Cam",
-  rose: "Hồng",
-  clay: "Đất nung",
-};
 const toneOf = (key: string): ChannelTone =>
   CHANNEL_TONES[
     [...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % CHANNEL_TONES.length
   ]!;
 
-function channelTone(channel: { readonly id: string; readonly icon: string }): ChannelTone {
-  const tone = channel.icon.split(":")[1];
-  return CHANNEL_TONES.find((name) => name === tone) ?? toneOf(channel.id);
+/** A ready-made tone, a colour the user picked (`#rrggbb`), or one chosen from the channel id. */
+function channelTone(channel: { readonly id: string; readonly icon: string }): string {
+  const tone = channel.icon.split(":")[1] ?? "";
+  return MARK_TONES.some(([name]) => name === tone) || /^#[0-9a-f]{6}$/.test(tone)
+    ? tone
+    : toneOf(channel.id);
 }
 
 function ChannelIcon(props: { readonly channel: Channel }) {
@@ -4183,9 +4187,7 @@ function ChannelDialog(props: {
 }) {
   const { channel } = props;
   const [title, setTitle] = useState(channel?.title ?? "");
-  const [tone, setTone] = useState<ChannelTone>(
-    channelTone(channel ?? { id: "", icon: "hash:amber" }),
-  );
+  const [tone, setTone] = useState(channelTone(channel ?? { id: "", icon: "hash:amber" }));
   const icon = `hash:${tone}`;
   const [purpose, setPurpose] = useState(channel?.purpose ?? "");
   const [projectId, setProjectId] = useState(channel?.projectId ?? "");
@@ -4258,20 +4260,32 @@ function ChannelDialog(props: {
           <span className="tile huge bare">
             <HashMark tone={tone} size={64} />
           </span>
-          <div className="tone-row" role="radiogroup" aria-label="Màu">
-            {CHANNEL_TONES.map((choice) => (
+          <div className="tone-grid" role="radiogroup" aria-label="Màu">
+            {MARK_TONES.map(([choice, fill, name]) => (
               <button
                 key={choice}
                 type="button"
                 role="radio"
                 aria-checked={choice === tone}
-                aria-label={TONE_NAMES[choice]}
+                aria-label={name}
                 className="swatch"
+                style={{ background: fill }}
                 onClick={() => setTone(choice)}
-              >
-                <HashMark tone={choice} size={26} />
-              </button>
+              />
             ))}
+            {/* Any colour at all, through the system's own picker. */}
+            <label
+              className={`swatch custom${tone.startsWith("#") ? " on" : ""}`}
+              aria-label="Màu tự chọn"
+              style={tone.startsWith("#") ? { background: tone } : undefined}
+            >
+              <input
+                type="color"
+                value={tone.startsWith("#") ? tone : markFill(tone)}
+                onChange={(event) => setTone(event.target.value.toLowerCase())}
+              />
+              {tone.startsWith("#") ? null : <Icon name="plus" size={16} />}
+            </label>
           </div>
         </div>
         <label>

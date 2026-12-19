@@ -1,5 +1,5 @@
 // Line icons (rounded Lucide-style paths, 24px grid) and provider marks copied from apps/web Icons.tsx.
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useSyncExternalStore } from "react";
 
 const PATHS = {
   menu: "M4 7h16M4 12h16M4 17h10",
@@ -125,16 +125,38 @@ export function ProviderMark(props: {
   );
 }
 
-const MARK_FILL: Record<string, string> = {
-  violet: "#8A7BE0",
-  sky: "#4F93D8",
-  sage: "#62A173",
-  amber: "#E4A637",
-  rose: "#DE6B8F",
-  clay: "#D9774B",
+/** The ready-made channel colours, with the names the picker reads out. */
+export const MARK_TONES = [
+  ["violet", "#8A7BE0", "Tím"],
+  ["indigo", "#5B6CD9", "Chàm"],
+  ["sky", "#4F93D8", "Xanh dương"],
+  ["teal", "#2FA5A0", "Xanh ngọc"],
+  ["sage", "#62A173", "Xanh lá"],
+  ["lime", "#9DBB3E", "Xanh cốm"],
+  ["amber", "#E4A637", "Cam"],
+  ["orange", "#EE8A3C", "Cam đậm"],
+  ["clay", "#D9774B", "Đất nung"],
+  ["red", "#D9534F", "Đỏ"],
+  ["rose", "#DE6B8F", "Hồng"],
+  ["slate", "#5E6773", "Than chì"],
+] as const;
+const MARK_FILL: Record<string, string> = Object.fromEntries(
+  MARK_TONES.map(([name, fill]) => [name, fill]),
+);
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** The disc's colour for a tone: a ready-made name or a colour the user picked. */
+export const markFill = (tone: string) => MARK_FILL[tone] ?? (HEX.test(tone) ? tone : "#D9774B");
+
+const INK = "#1F1E1C";
+const STROKE = { strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+// On a dark disc ink waves vanish, so they turn white.
+const inkOn = (fill: string) => {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(fill.slice(at, at + 2), 16) / 255);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.42 ? "#FFFFFF" : INK;
 };
 
-// Same language as the logo: a filled disc under thin ink lines, here two waves instead of a ring.
 // One shared beat for every moving mark, in steps rather than a running animation: a few
 // repaints a second instead of one per frame (see AGENTS.md on continuous animations).
 const beat = { step: 0, listeners: new Set<() => void>(), timer: 0 };
@@ -155,6 +177,7 @@ const stillBeat = () => () => undefined;
 
 const WAVE = "q1.75-1.4 3.5 0t3.5 0 3.5 0 3.5 0";
 
+// Same language as the logo: a filled disc under thin ink lines, here two waves instead of a ring.
 /** A channel's mark; `moving` while its sub-sessions work, its two waves ripple. */
 export function HashMark(props: {
   readonly tone: string;
@@ -166,16 +189,24 @@ export function HashMark(props: {
     props.moving ? beat.step : 0,
   );
   const shift = step === 0 ? 0 : 1.75;
+  // React ids carry colons, which a url(#…) reference does not take.
+  const clip = `mark${useId().replace(/[^\w-]/g, "")}`;
+  const fill = markFill(props.tone);
+  const waves = `M${17.5 - shift} 14.5${WAVE}M${16.5 + shift} 19.5${WAVE}`;
+  const light = inkOn(fill) !== INK;
   return (
     <svg width={size} height={size} viewBox="0 0 34 34" fill="none" aria-hidden="true">
-      <circle cx="14" cy="17" r="12" fill={MARK_FILL[props.tone] ?? MARK_FILL.clay} />
-      <path
-        d={`M${17.5 - shift} 14.5${WAVE}M${16.5 + shift} 19.5${WAVE}`}
-        stroke="#1F1E1C"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <circle cx="14" cy="17" r="12" fill={fill} />
+      <path d={waves} stroke={INK} {...STROKE} />
+      {/* On a dark disc only the part of the waves over it turns white; the rest stays ink. */}
+      {light ? (
+        <>
+          <clipPath id={clip}>
+            <circle cx="14" cy="17" r="12" />
+          </clipPath>
+          <path d={waves} stroke="#FFFFFF" clipPath={`url(#${clip})`} {...STROKE} />
+        </>
+      ) : null}
     </svg>
   );
 }

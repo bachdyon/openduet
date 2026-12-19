@@ -1051,20 +1051,39 @@ code {
   height: 68px;
   border-radius: 20px;
 }
-.tone-row {
-  display: flex;
+/* Plain colour dots; the chosen one gets a ring set off by a gap, as system pickers do. */
+.tone-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
+  gap: 12px;
   justify-content: center;
-  gap: 8px;
 }
 .swatch {
-  width: 42px;
-  height: 42px;
+  position: relative;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: grid;
   place-items: center;
+  cursor: pointer;
 }
-.swatch[aria-checked="true"] {
-  box-shadow: inset 0 0 0 1.5px #1f1e1c;
+.swatch[aria-checked="true"],
+.swatch.custom.on {
+  box-shadow:
+    0 0 0 2.5px var(--card),
+    0 0 0 4.5px var(--ink);
+}
+.swatch.custom {
+  background: conic-gradient(#de6b8f, #e4a637, #9dbb3e, #2fa5a0, #4f93d8, #8a7be0, #de6b8f);
+  color: #fff;
+}
+.swatch.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
 }
 .dialog label {
   display: grid;
