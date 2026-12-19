@@ -554,6 +554,12 @@ export function App() {
     }));
     void setTodoDone(id, done).catch(() => refreshChannels());
   };
+  // A dismissed suggestion is done for the todo list and, under `x:`, hidden from the chat too.
+  const dismissTodo = (id: string) => {
+    const ids = [id, `x:${id}`].filter((other) => !doneTodos.has(other));
+    setStored((current) => ({ ...current, doneTodos: [...current.doneTodos, ...ids] }));
+    for (const other of ids) void setTodoDone(other, true).catch(() => refreshChannels());
+  };
   // Sends from the chat box, showing the message at once instead of after the server echoes it.
   // A session with no messages yet has not been told it is this channel's secretary.
   const firstOfSession = (channelId: string) => {
@@ -747,6 +753,7 @@ export function App() {
             currentTodos={new Set(todos.map((todo) => todo.id))}
             doneTodos={doneTodos}
             onToggleTodo={tapTodo}
+            onDismissTodo={dismissTodo}
             onDoTodo={doTodo}
           />
         ) : null}
@@ -1437,6 +1444,7 @@ function ChatView(props: {
   readonly currentTodos: ReadonlySet<string>;
   readonly doneTodos: ReadonlySet<string>;
   readonly onToggleTodo: (id: string) => void;
+  readonly onDismissTodo: (id: string) => void;
   readonly onDoTodo: (text: string) => void;
 }) {
   const { channel, tasks } = props;
@@ -1650,6 +1658,7 @@ function ChatView(props: {
                   current={props.currentTodos}
                   done={props.doneTodos}
                   onToggle={props.onToggleTodo}
+                  onDismiss={props.onDismissTodo}
                   onDo={props.onDoTodo}
                 />
               ) : null}
@@ -2789,6 +2798,7 @@ function TodoItem(props: {
   readonly text: string;
   readonly done: boolean;
   readonly onToggle: () => void;
+  readonly onDismiss?: () => void;
   readonly onDo: () => void;
 }) {
   if (props.done) {
@@ -2799,7 +2809,7 @@ function TodoItem(props: {
       </p>
     );
   }
-  return (
+  const main = (
     <button
       type="button"
       className="suggest"
@@ -2813,6 +2823,24 @@ function TodoItem(props: {
       <span>{props.text}</span>
     </button>
   );
+  const { onDismiss } = props;
+  if (onDismiss === undefined) return main;
+  return (
+    <span className="suggest-pair">
+      {main}
+      <button
+        type="button"
+        className="suggest-x"
+        aria-label={`Bỏ gợi ý: ${props.text}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss();
+        }}
+      >
+        <Icon name="close" size={15} />
+      </button>
+    </span>
+  );
 }
 
 function Suggestions(props: {
@@ -2821,12 +2849,14 @@ function Suggestions(props: {
   readonly current: ReadonlySet<string>;
   readonly done: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
+  readonly onDismiss: (id: string) => void;
   readonly onDo: (text: string) => void;
 }) {
   // A later report on the same sub-session replaced the suggestions it no longer lists.
   const shown = splitReport(props.text)
     .todos.map((text) => ({ text, id: todoId(props.scope, text) }))
-    .filter((todo) => props.current.has(todo.id) || props.done.has(todo.id));
+    .filter((todo) => props.current.has(todo.id) || props.done.has(todo.id))
+    .filter((todo) => !props.done.has(`x:${todo.id}`));
   if (shown.length === 0) return null;
   return (
     <div className="suggests">
@@ -2838,6 +2868,7 @@ function Suggestions(props: {
           text={todo.text}
           done={props.done.has(todo.id)}
           onToggle={() => props.onToggle(todo.id)}
+          onDismiss={() => props.onDismiss(todo.id)}
           onDo={() => props.onDo(todo.text)}
         />
       ))}

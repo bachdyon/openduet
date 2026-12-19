@@ -1633,6 +1633,31 @@ code {
   flex: none;
   color: var(--ink2);
 }
+.suggest-pair {
+  display: inline-flex;
+  max-width: 100%;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--card);
+}
+.suggest-pair .suggest {
+  min-width: 0;
+  padding-right: 4px;
+  border: none;
+  background: none;
+}
+.suggest-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0 4px 0 0;
+  border: none;
+  border-radius: 0 999px 999px 0;
+  background: none;
+  color: var(--ink3);
+  cursor: pointer;
+}
 .suggest.started {
   margin: 0;
   background: none;
