@@ -598,6 +598,21 @@ code {
   background: #ece9e3;
   color: var(--ink);
 }
+.tab.open {
+  position: relative;
+  color: var(--ink);
+}
+.tab.open::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .tab-count {
   position: absolute;
   top: 6px;

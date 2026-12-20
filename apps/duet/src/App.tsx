@@ -927,7 +927,8 @@ export function App() {
               icon="sessions"
               label="Phiên"
               count={unread}
-              active={sessionsOpen}
+              active={sessionsOpen && !wide}
+              open={wide ? sessionsOpen : undefined}
               onClick={() => {
                 setOpenTask(null);
                 setResourcesOpen(false);
@@ -1309,18 +1310,21 @@ function TabButton(props: {
   readonly icon: IconName;
   readonly label: string;
   readonly active: boolean;
+  /** A panel beside the current page, marked apart from it so only one tab looks selected. */
+  readonly open?: boolean | undefined;
   readonly count?: number;
   readonly onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className={`tab${props.active ? " on" : ""}`}
+      className={`tab${props.active ? " on" : props.open ? " open" : ""}`}
       aria-label={props.label}
       aria-current={props.active ? "page" : undefined}
+      aria-pressed={props.open}
       onClick={props.onClick}
     >
-      <Icon name={props.icon} size={24} strong={props.active} />
+      <Icon name={props.icon} size={24} strong={props.active || props.open === true} />
       {props.count ? <span className="tab-count">{props.count}</span> : null}
     </button>
   );
