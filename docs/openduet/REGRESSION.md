@@ -136,7 +136,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 
 ## Màn hình rộng (từ 1100px)
 
-- Kênh nằm cố định bên trái, thanh tab ở chân cột kênh; không có nút ☰.
+- Kênh nằm cố định bên trái; thanh tab nằm dưới ô nhắn tin ở cột chat, rộng như trên điện thoại; không có nút ☰.
 - Bấm Phiên hoặc mở một phiên: phiên hiện ở khung bên phải, chat và ô nhắn vẫn dùng được. Bấm Phiên lần nữa để đóng.
 - Kéo mép cột kênh và mép khung phiên để đổi độ rộng; tải lại trang vẫn giữ. Bấm đúp mép để về mặc định.
 - Thu hẹp cửa sổ dưới 1100px thì về đúng bố cục điện thoại.

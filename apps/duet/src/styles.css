@@ -2494,10 +2494,8 @@ button.link {
     width: var(--side);
     transform: none;
     transition: none;
-    /* Under the bottom bar, whose tab bar sits at the foot of this column. */
     z-index: 11;
     border-right: 1px solid var(--line);
-    padding-bottom: 96px;
   }
   .wide .bottom {
     left: var(--side);
@@ -2506,12 +2504,10 @@ button.link {
   .wide .bottom-inner {
     max-width: 732px;
   }
+  /* Under the chat box as on a phone, at a phone's width rather than the wide chat box's. */
   .wide .tabs {
-    position: fixed;
-    left: 14px;
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    width: calc(var(--side) - 28px);
-    margin: 0;
+    max-width: 412px;
+    margin: 10px auto 0;
   }
   .wide .sheet:not(.select-sheet) {
     left: auto;
