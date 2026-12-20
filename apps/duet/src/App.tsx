@@ -2844,7 +2844,7 @@ function TodoItem(props: {
             onFill();
           }}
         >
-          <Icon name="pencil" size={15} />
+          <Icon name="edit" size={16} />
         </button>
       ) : null}
       <button
