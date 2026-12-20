@@ -1650,13 +1650,19 @@ code {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  padding: 0 4px 0 0;
+  width: 44px;
+  padding: 0;
   border: none;
-  border-radius: 0 999px 999px 0;
+  border-left: 1px solid var(--line);
   background: none;
   color: var(--ink3);
   cursor: pointer;
+}
+/* 44px each with a rule between them, so a thumb aimed at one does not land on the other. */
+.suggest-x:last-child {
+  width: 46px;
+  padding-right: 2px;
+  border-radius: 0 999px 999px 0;
 }
 .suggest.started {
   margin: 0;

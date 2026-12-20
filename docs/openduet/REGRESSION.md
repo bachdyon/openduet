@@ -109,6 +109,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   Đổi trên máy này thì máy kia (tải lại) cũng theo; máy chưa từng đổi giữ lựa chọn cũ của nó.
 - Nút gợi ý dưới tin có dấu X: bấm X thì gợi ý biến mất ở chat (mọi máy), không gửi gì,
   và cũng rời tab Việc cần làm.
+- Gợi ý có nút bút (khi bấm gợi ý đang là gửi luôn): bấm bút thì chữ vào ô nhắn, chưa gửi.
+  Bút và X mỗi nút rộng 44px, có vạch ngăn, bấm ngón cái không nhầm.
 - Phiên phụ thư ký giao mà xong (hoặc lỗi) thật sự vẫn được báo đúng một lần; lượt do theo dõi
   (monitor) hết hạn không sinh báo cáo mới.
 - Video trong báo cáo (dòng ảnh markdown trỏ tới .mp4/.mov/.webm) phát và tua được trên điện thoại,

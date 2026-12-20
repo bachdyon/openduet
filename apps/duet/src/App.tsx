@@ -619,17 +619,18 @@ export function App() {
     setStored((current) => ({ ...current, todoTap: next }));
     void saveTodoTap(next).catch(() => refreshChannels());
   };
-  const doTodo = (text: string) => {
+  const fillTodo = (text: string) => {
     goTab("chat");
-    if (todoTap === "fill") {
-      setDrafts((current) => ({ ...current, [channel.id]: text }));
-      requestAnimationFrame(() => {
-        const box = document.querySelector<HTMLTextAreaElement>(".bottom textarea");
-        box?.focus();
-        box?.setSelectionRange(text.length, text.length);
-      });
-      return;
-    }
+    setDrafts((current) => ({ ...current, [channel.id]: text }));
+    requestAnimationFrame(() => {
+      const box = document.querySelector<HTMLTextAreaElement>(".bottom textarea");
+      box?.focus();
+      box?.setSelectionRange(text.length, text.length);
+    });
+  };
+  const doTodo = (text: string) => {
+    if (todoTap === "fill") return fillTodo(text);
+    goTab("chat");
     // Sent as the user would type it; the secretary's instructions say what a tap means.
     void sendChat(text).catch(() => undefined);
   };
@@ -754,6 +755,7 @@ export function App() {
             doneTodos={doneTodos}
             onToggleTodo={tapTodo}
             onDismissTodo={dismissTodo}
+            onFillTodo={todoTap === "fill" ? undefined : fillTodo}
             onDoTodo={doTodo}
           />
         ) : null}
@@ -1445,6 +1447,8 @@ function ChatView(props: {
   readonly doneTodos: ReadonlySet<string>;
   readonly onToggleTodo: (id: string) => void;
   readonly onDismissTodo: (id: string) => void;
+  /** Absent when a tap already fills the chat box. */
+  readonly onFillTodo: ((text: string) => void) | undefined;
   readonly onDoTodo: (text: string) => void;
 }) {
   const { channel, tasks } = props;
@@ -1659,6 +1663,7 @@ function ChatView(props: {
                   done={props.doneTodos}
                   onToggle={props.onToggleTodo}
                   onDismiss={props.onDismissTodo}
+                  onFill={props.onFillTodo}
                   onDo={props.onDoTodo}
                 />
               ) : null}
@@ -2799,6 +2804,7 @@ function TodoItem(props: {
   readonly done: boolean;
   readonly onToggle: () => void;
   readonly onDismiss?: () => void;
+  readonly onFill?: (() => void) | undefined;
   readonly onDo: () => void;
 }) {
   if (props.done) {
@@ -2823,11 +2829,24 @@ function TodoItem(props: {
       <span>{props.text}</span>
     </button>
   );
-  const { onDismiss } = props;
+  const { onDismiss, onFill } = props;
   if (onDismiss === undefined) return main;
   return (
     <span className="suggest-pair">
       {main}
+      {onFill ? (
+        <button
+          type="button"
+          className="suggest-x"
+          aria-label={`Đưa vào ô nhắn để sửa: ${props.text}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onFill();
+          }}
+        >
+          <Icon name="pencil" size={15} />
+        </button>
+      ) : null}
       <button
         type="button"
         className="suggest-x"
@@ -2850,6 +2869,7 @@ function Suggestions(props: {
   readonly done: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
   readonly onDismiss: (id: string) => void;
+  readonly onFill: ((text: string) => void) | undefined;
   readonly onDo: (text: string) => void;
 }) {
   // A later report on the same sub-session replaced the suggestions it no longer lists.
@@ -2869,6 +2889,7 @@ function Suggestions(props: {
           done={props.done.has(todo.id)}
           onToggle={() => props.onToggle(todo.id)}
           onDismiss={() => props.onDismiss(todo.id)}
+          onFill={props.onFill && (() => props.onFill?.(todo.text))}
           onDo={() => props.onDo(todo.text)}
         />
       ))}
