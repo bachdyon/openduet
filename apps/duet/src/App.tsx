@@ -2159,12 +2159,23 @@ function SentRow(props: {
   );
 }
 
+/** 0:07, 1:05, 1:02:09, as video players show a length. */
+const clockLength = (seconds: number) => {
+  const total = Math.round(seconds);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = pad(total % 60);
+  return hours > 0 ? `${hours}:${pad(minutes)}:${rest}` : `${minutes}:${rest}`;
+};
+
 type Media = Resource & { readonly kind: "image" | "video" };
 
 /** A picture, or a video's first frame, filling its box; `onBroken` when the server will not give it. */
 function MediaFrame(props: { readonly found: Media; readonly onBroken: () => void }) {
   const { found } = props;
   const [near, setNear] = useState(false);
+  const [length, setLength] = useState<number | null>(null);
   const frameRef = useRef<HTMLSpanElement>(null);
   // A video's first frame costs a download; dozens at once would eat a phone's data plan.
   useEffect(() => {
@@ -2191,10 +2202,15 @@ function MediaFrame(props: { readonly found: Media; readonly onBroken: () => voi
             muted
             playsInline
             onError={props.onBroken}
+            onLoadedMetadata={(event) => {
+              const seconds = event.currentTarget.duration;
+              if (Number.isFinite(seconds)) setLength(seconds);
+            }}
           />
           <span className="res-play">
             <Icon name="play" size={16} />
           </span>
+          {length === null ? null : <span className="res-len">{clockLength(length)}</span>}
         </>
       )}
     </span>

@@ -39,6 +39,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   dòng, mới nhất trước, lọc theo loại có đếm số. Bấm tệp trên máy thì chép đường dẫn. Video chỉ tải khi
   cuộn gần tới. Màn hình rộng thì mở ở khung bên phải. Nút lọc có biểu tượng, nằm một dòng vuốt ngang; nút góc phải đổi lưới
   sang danh sách (ảnh có ảnh nhỏ, mọi mục một dòng) và nhớ lựa chọn sau khi tải lại.
+  Ô video ở lưới có độ dài góc dưới phải (0:07, 4:11, 1:02:09) khi video đã tải tới.
 - Trả lời có link tới tệp mp3 trên máy (`[▶ Nghe](/…/01.mp3)`): bấm là phát ngay trong chat, nút đổi
   "❚❚ Dừng", bấm giọng khác thì giọng trước dừng. Ảnh markdown trỏ tới mp3 hiện thanh phát âm thanh.
 - Dán chữ dài (trên 1.500 ký tự hoặc 30 dòng): thành thẻ TXT mang tên dòng đầu, ô nhắn vẫn trống;
