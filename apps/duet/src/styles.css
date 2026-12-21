@@ -577,6 +577,13 @@ code {
 .note.error {
   color: var(--bad);
 }
+.note.fixnote {
+  background: var(--card);
+  box-shadow: var(--sh);
+  border-radius: 12px;
+  padding: 6px 10px;
+  margin: 0 0 8px;
+}
 .tabs {
   margin-top: 10px;
   display: flex;

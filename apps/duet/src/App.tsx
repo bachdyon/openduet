@@ -36,6 +36,7 @@ import {
   fetchChannels,
   fetchProviders,
   fetchTaskMessages,
+  fixSpeech,
   fetchTasks,
   openChannelSession,
   type PushState,
@@ -882,6 +883,7 @@ export function App() {
         <div className="bottom-inner">
           {tab === "todo" && !sheetOpen ? (
             <Composer
+              context={speechContext(`Việc cần làm ở kênh ${channel.title}`, [])}
               draftKey="todo"
               draft={todoDraft}
               setDraft={setTodoDraft}
@@ -906,6 +908,10 @@ export function App() {
               placeholder={channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : "Nhắn tin"}
               disabled={connection === null}
               onSend={sendChat}
+              context={speechContext(
+                `Kênh: ${channel.title}`,
+                messages.map((message) => ({ role: message.role, text: message.text })),
+              )}
               onUpload={connection?.upload}
               // A jump, not a smooth scroll: pictures loading on the way would stop it short.
               onDown={farFromEnd ? toPageEnd : undefined}
@@ -2475,6 +2481,8 @@ function Composer(props: {
   readonly onUpload?: ((file: File) => Promise<ChatAttachment>) | undefined;
   /** Given while the reader is far from the end: a button back down to it. */
   readonly onDown?: (() => void) | undefined;
+  /** The conversation the message joins: dictated words it makes sense of are corrected. */
+  readonly context?: string | undefined;
 }) {
   const [error, setError] = useState<string | null>(null);
   // Sends still going after a couple of seconds; a quick send shows nothing, so nothing shifts.
@@ -2525,6 +2533,10 @@ function Composer(props: {
       if (text.length > 40) setTall(true);
     },
     onError: setError,
+    fix:
+      props.context === undefined
+        ? undefined
+        : (heard, before) => fixSpeech(heard, props.context ?? "", before),
   });
   const canSend = !props.disabled && !uploading && (props.draft.trim() !== "" || ready.length > 0);
   const [holding, setHolding] = useState(false);
@@ -2594,6 +2606,16 @@ function Composer(props: {
         </button>
       ) : null}
       {props.note !== undefined ? <p className="note">{props.note}</p> : null}
+      {dictation.fixing || dictation.fixes.length > 0 ? (
+        <p className="note fixnote" role="status">
+          {dictation.fixes.length > 0 ? `Đã sửa theo ngữ cảnh: ${dictation.fixes.join(", ")}` : ""}
+          {dictation.fixing
+            ? dictation.fixes.length > 0
+              ? " · đang sửa tiếp…"
+              : "Đang sửa lỗi nghe…"
+            : ""}
+        </p>
+      ) : null}
       {error ? <p className="note error">{error}</p> : null}
       {slow > 0 && error === null ? <p className="note">Đang gửi, chờ kết nối…</p> : null}
       {picking ? (
@@ -3972,6 +3994,21 @@ function AgentSessionSheet(props: {
 }
 
 const PAGE = 30;
+
+/** The last few messages, for correcting dictated words against what the conversation is about. */
+const speechContext = (
+  title: string,
+  messages: ReadonlyArray<{ readonly role: "user" | "assistant"; readonly text: string }>,
+) =>
+  [
+    title,
+    ...messages
+      .slice(-4)
+      .map(
+        (message) =>
+          `${message.role === "user" ? "Người dùng" : "Agent"}: ${message.text.slice(0, 700)}`,
+      ),
+  ].join("\n");
 /** Where the reader left each conversation (how many items drawn, how far from the end), so
  * coming back to it lands there again. Kept for the page's life, not across reloads. */
 const readPlaces = new Map<string, { readonly shown: number; readonly fromEnd: number }>();
@@ -4319,6 +4356,7 @@ function SessionSheet(props: {
               : `Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`
           }
           draftKey={`task:${task.threadId}`}
+          context={speechContext(`Phiên: ${title}`, messages ?? [])}
           draft={draft}
           setDraft={setDraft}
           placeholder={`Nhắn ${providerName(task.provider)}`}
