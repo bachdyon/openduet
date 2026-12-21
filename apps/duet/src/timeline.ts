@@ -316,6 +316,15 @@ const firstSentence = (text: string) => {
   return /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
 };
 
+// The secretary ends each suggestion with the sub-session it is about, "(MV Tam Quốc)", so it is
+// listed under that session rather than under whichever one the reply was about.
+const namedTask = (text: string, tasks: ReadonlyArray<DuetTask>) => {
+  const name = /\(([^()]+)\)\s*$/.exec(text)?.[1]?.trim().toLowerCase();
+  if (name === undefined || name === "") return undefined;
+  const matches = tasks.filter((task) => task.title.toLowerCase().includes(name));
+  return matches.length === 1 ? matches[0] : undefined;
+};
+
 export const todoId = (scope: string, text: string) =>
   `${scope}:${text.toLowerCase().replace(/\s+/g, " ").trim()}`;
 
@@ -335,6 +344,7 @@ export function buildTodos(
   readonly summaries: ReadonlyMap<string, string>;
 } {
   const at = new Map(messages.map((message) => [message.id, message.at]));
+  const ownTasks = tasks.filter((task) => secretary === undefined || task.parent === secretary);
   let current: ReadonlyArray<Todo> = [];
   const reported = new Set<string>();
   const summaries = new Map<string, string>();
@@ -350,7 +360,7 @@ export function buildTodos(
     current = report.todos.map((text) => ({
       id: todoId(scope, text),
       text,
-      task: item.task,
+      task: namedTask(text, ownTasks) ?? item.task,
       at: at.get(item.id) ?? 0,
       context: lastParagraph(report.body),
     }));
@@ -358,16 +368,17 @@ export function buildTodos(
   // A sub-session started or sent more work after the list was written makes it stale: it is
   // already doing one of those things, so nothing shows until the secretary restates the list.
   const listAt = current[0]?.at ?? 0;
-  const workingSince = tasks.some(
+  const working = (task: DuetTask) => task.status === "running" || task.status === "idle";
+  const workingSince = ownTasks.some(
     (task) =>
-      (secretary === undefined || task.parent === secretary) &&
-      (task.status === "running" || task.status === "idle") &&
+      working(task) &&
       [task.createdAt, task.startedAt, ...(task.followUps ?? [])].some(
         (time) => time !== null && Date.parse(time) > listAt,
       ),
   );
   return {
-    todos: workingSince ? [] : current,
+    // A suggestion about a sub-session that is still working waits until it stops.
+    todos: workingSince ? [] : current.filter((todo) => todo.task === null || !working(todo.task)),
     reported,
     summaries,
   };

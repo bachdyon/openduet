@@ -114,6 +114,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   trả lời xong thì danh sách mới hiện rõ lại.
 - Có phiên bắt đầu hoặc nhận thêm việc sau lúc thư ký viết danh sách gợi ý, và phiên đó đang làm: không hiện gợi ý nào
   (cả chat lẫn tab Việc) cho tới khi thư ký viết danh sách mới.
+- Gợi ý có đuôi "(Tên phiên)" nằm dưới đúng phiên đó trong tab Việc; gợi ý của phiên đang làm thì ẩn tới khi phiên dừng.
 - Gợi ý có nút bút (khi bấm gợi ý đang là gửi luôn): bấm bút thì chữ vào ô nhắn, chưa gửi.
   Bút và X là hai icon tròn nhạt tách khỏi viên gợi ý, vùng bấm 36px, bấm ngón cái không nhầm.
 - Phiên phụ thư ký giao mà xong (hoặc lỗi) thật sự vẫn được báo đúng một lần; lượt do theo dõi
