@@ -1913,10 +1913,7 @@ code {
 .thread-pin > .thread + .thread {
   margin-top: 8px;
 }
-/* The card is drawn on the connector's pseudo-element so sticking never shifts layout. */
-.thread-pin.stuck {
-  /* Covers the top bar's fading lower edge so no text peeks above the card. */
-}
+/* One card behind every pinned line, drawn on pseudo-elements so sticking never shifts layout. */
 .thread-pin.stuck::before {
   content: "";
   position: absolute;
@@ -1925,20 +1922,29 @@ code {
   z-index: -1;
   background: linear-gradient(var(--bg) 75%, transparent);
 }
-.thread-pin.stuck > .thread {
-  isolation: isolate;
-}
-.thread-pin.stuck > .thread::before {
+.thread-pin.stuck::after {
+  content: "";
+  position: absolute;
+  inset: 11px 14px -1px;
   z-index: -1;
-  inset: -7px -4px -7px -14px;
-  width: auto;
-  height: auto;
-  background: color-mix(in srgb, var(--card) 90%, transparent);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: 0 1px 3px rgba(40, 30, 20, 0.05);
+}
+.thread-pin.stuck > .thread::before {
+  display: none;
+}
+.thread-pin.stuck > .thread + .thread::before {
+  display: block;
+  inset: -5px -4px auto -20px;
+  width: auto;
+  height: 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 0;
 }
 /* The icon and the connector sit on the title line, not between title and "Cho câu". */
 .thread > svg {
