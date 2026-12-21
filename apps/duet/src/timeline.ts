@@ -352,8 +352,19 @@ export function buildTodos(
       context: lastParagraph(report.body),
     }));
   }
+  // A sub-session started or sent more work after the list was written makes it stale: it is
+  // already doing one of those things, so nothing shows until the secretary restates the list.
+  const listAt = current[0]?.at ?? 0;
+  const workingSince = tasks.some(
+    (task) =>
+      (secretary === undefined || task.parent === secretary) &&
+      (task.status === "running" || task.status === "idle") &&
+      [task.createdAt, task.startedAt, ...(task.followUps ?? [])].some(
+        (time) => time !== null && Date.parse(time) > listAt,
+      ),
+  );
   return {
-    todos: current,
+    todos: workingSince ? [] : current,
     reported,
     summaries,
   };
