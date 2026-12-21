@@ -1903,6 +1903,18 @@ code {
   gap: 7px;
   min-width: 0;
 }
+/* While its reply scrolls by, the session line stays under the top bar. */
+.thread-pin {
+  display: flow-root;
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 56px);
+  z-index: 2;
+  background: var(--bg);
+  padding-bottom: 4px;
+}
+.thread-pin > .thread + .thread {
+  margin-top: 8px;
+}
 /* The icon and the connector sit on the title line, not between title and "Cho câu". */
 .thread > svg {
   flex: none;

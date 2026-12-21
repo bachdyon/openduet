@@ -1673,14 +1673,18 @@ function ChatView(props: {
           const header = headers.has(item.id) ? item.reports : [];
           return (
             <div key={item.id} id={`msg-${item.id}`}>
-              {header.map((report) => (
-                <ThreadLine
-                  key={report.task.threadId}
-                  task={report.task}
-                  askedFor={report.askedFor}
-                  onOpen={() => props.onOpenTask(report.task.threadId)}
-                />
-              ))}
+              {header.length > 0 ? (
+                <div className="thread-pin">
+                  {header.map((report) => (
+                    <ThreadLine
+                      key={report.task.threadId}
+                      task={report.task}
+                      askedFor={report.askedFor}
+                      onOpen={() => props.onOpenTask(report.task.threadId)}
+                    />
+                  ))}
+                </div>
+              ) : null}
               <div className="ai">
                 <div className="rt-body">
                   <RichText text={splitReport(item.text).body} />
