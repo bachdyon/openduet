@@ -763,6 +763,7 @@ export function App() {
           <TodoView
             key={channel.id}
             channel={channel}
+            updating={busy}
             channels={channels}
             threadId={threadId}
             messages={messages}
@@ -1661,6 +1662,7 @@ function ChatView(props: {
               <MessageTime at={item.at} />
               {item.id === lastReplyId ? (
                 <Suggestions
+                  updating={props.busy}
                   text={item.text}
                   scope={item.task?.threadId ?? "chat"}
                   current={props.currentTodos}
@@ -2883,6 +2885,7 @@ function TodoItem(props: {
 }
 
 function Suggestions(props: {
+  readonly updating: boolean;
   readonly text: string;
   readonly scope: string;
   readonly current: ReadonlySet<string>;
@@ -2899,9 +2902,11 @@ function Suggestions(props: {
     .filter((todo) => !props.done.has(`x:${todo.id}`));
   if (shown.length === 0) return null;
   return (
-    <div className="suggests">
+    <div className={`suggests${props.updating ? " updating" : ""}`}>
       {/* The secretary lists every open item of the channel, not only ones this reply is about. */}
-      <p className="suggests-head">Việc còn chờ bạn trong kênh</p>
+      <p className="suggests-head">
+        {props.updating ? "Thư ký đang cập nhật việc còn chờ…" : "Việc còn chờ bạn trong kênh"}
+      </p>
       {shown.map((todo) => (
         <TodoItem
           key={todo.id}
@@ -3097,6 +3102,8 @@ const OPEN_STATES = ["need", "fail", "review", "run"] as const;
 
 function TodoView(props: {
   readonly channel: Channel;
+  /** The secretary is replying, and its reply restates the list. */
+  readonly updating: boolean;
   readonly channels: ReadonlyArray<Channel>;
   readonly threadId: string | undefined;
   readonly messages: ReadonlyArray<MainMessage>;
@@ -3257,7 +3264,7 @@ function TodoView(props: {
     });
 
   const todoCard = (todos: ReadonlyArray<Todo>) => (
-    <div className="work-card suggests">
+    <div className={`work-card suggests${props.updating ? " updating" : ""}`}>
       {todos.map((todo) => (
         <TodoItem
           key={todo.id}

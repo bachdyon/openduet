@@ -1622,6 +1622,11 @@ code {
   gap: 8px;
   margin: 2px 16px 12px;
 }
+/* Its reply restates the list, so the pills may be about to change. */
+.suggests.updating > .suggest,
+.suggests.updating > .suggest-pair {
+  opacity: 0.45;
+}
 .suggests-head {
   flex-basis: 100%;
   margin: 4px 2px 0;

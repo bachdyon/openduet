@@ -110,6 +110,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   Đổi trên máy này thì máy kia (tải lại) cũng theo; máy chưa từng đổi giữ lựa chọn cũ của nó.
 - Nút gợi ý dưới tin có dấu X: bấm X thì gợi ý biến mất ở chat (mọi máy), không gửi gì,
   và cũng rời tab Việc cần làm.
+- Lúc thư ký đang trả lời, gợi ý ở chat và ở tab Việc mờ đi, tiêu đề đổi thành "Thư ký đang cập nhật việc còn chờ…";
+  trả lời xong thì danh sách mới hiện rõ lại.
 - Gợi ý có nút bút (khi bấm gợi ý đang là gửi luôn): bấm bút thì chữ vào ô nhắn, chưa gửi.
   Bút và X là hai icon tròn nhạt tách khỏi viên gợi ý, vùng bấm 36px, bấm ngón cái không nhầm.
 - Phiên phụ thư ký giao mà xong (hoặc lỗi) thật sự vẫn được báo đúng một lần; lượt do theo dõi
