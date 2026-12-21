@@ -146,3 +146,5 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Bấm Phiên hoặc mở một phiên: phiên hiện ở khung bên phải, chat và ô nhắn vẫn dùng được. Bấm Phiên lần nữa để đóng.
 - Kéo mép cột kênh và mép khung phiên để đổi độ rộng; tải lại trang vẫn giữ. Bấm đúp mép để về mặc định.
 - Thu hẹp cửa sổ dưới 1100px thì về đúng bố cục điện thoại.
+- Kênh chat và màn phiên chỉ vẽ 30 tin gần nhất; cuộn gần đầu thì vẽ thêm, giữ nguyên chỗ đang đọc.
+- Cuộn lên đọc tin cũ, mở một phiên phụ rồi bấm quay lại: về đúng chỗ đang đọc (cả kênh chat lẫn màn phiên mở lại).

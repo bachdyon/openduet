@@ -721,6 +721,7 @@ export function App() {
         {tab === "chat" ? (
           <ChatView
             key={channel.id}
+            covered={sheetOpen || (drawer && !wide)}
             channel={channel}
             threadId={threadId}
             messages={messages}
@@ -1455,6 +1456,8 @@ function ChatView(props: {
   /** Absent when a tap already fills the chat box. */
   readonly onFillTodo: ((text: string) => void) | undefined;
   readonly onDoTodo: (text: string) => void;
+  /** A sheet or the drawer covers the chat. */
+  readonly covered: boolean;
 }) {
   const { channel, tasks } = props;
   const isMain = channel.id === MAIN_CHANNEL_ID;
@@ -1512,16 +1515,45 @@ function ChatView(props: {
         ? newestCard.get(task.threadId) !== newestReplyId
         : task.parent !== props.threadId),
   );
-  const stickRef = useRef(true);
+  const placeKey = `chat:${channel.id}`;
+  const stickRef = useRef((readPlaces.get(placeKey)?.fromEnd ?? 0) < 160);
+  // Only the latest items are drawn, so a reload does not fetch every picture and video the channel
+  // ever had; scrolling near the top draws older ones, keeping the reader's place.
+  const [shown, setShown] = useState(() => readPlaces.get(placeKey)?.shown ?? PAGE);
+  const shownItems = items.slice(-shown);
+  const hiddenCount = items.length - shownItems.length;
+  const keepRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (shown <= PAGE || keepRef.current === null) return;
+    window.scrollTo({ top: document.documentElement.scrollHeight - keepRef.current });
+    keepRef.current = null;
+  }, [shown]);
+  // A sheet or the drawer over the chat locks the page, which drops its scroll; once uncovered,
+  // or when the chat is opened again, the reader is put back where they were.
+  const coveredRef = useRef(props.covered);
+  useLayoutEffect(() => {
+    coveredRef.current = props.covered;
+    const place = readPlaces.get(placeKey);
+    if (props.covered || place === undefined || place.fromEnd < 160) return;
+    window.scrollTo({
+      top: document.documentElement.scrollHeight - window.innerHeight - place.fromEnd,
+    });
+  }, [props.covered, placeKey]);
 
   useEffect(() => {
     const onScroll = () => {
+      if (coveredRef.current) return;
       const distance = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
       stickRef.current = distance < 160;
+      readPlaces.set(placeKey, { shown, fromEnd: distance });
+      if (window.scrollY < 400 && hiddenCount > 0 && keepRef.current === null) {
+        keepRef.current = document.documentElement.scrollHeight - window.scrollY;
+        setShown((count) => count + PAGE);
+      }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [hiddenCount, placeKey, shown]);
 
   const lastUser = props.messages.findLast(
     (message) => message.role === "user" && message.authored,
@@ -1619,7 +1651,7 @@ function ChatView(props: {
               : `Kênh ${channel.title} còn trống. Kênh có thư ký riêng, chỉ lo việc của ${channel.title}.`}
           </p>
         ) : null}
-        {items.map((item) => {
+        {shownItems.map((item) => {
           if (item.kind === "user") {
             return (
               <Fragment key={item.id}>
@@ -3940,6 +3972,9 @@ function AgentSessionSheet(props: {
 }
 
 const PAGE = 30;
+/** Where the reader left each conversation (how many items drawn, how far from the end), so
+ * coming back to it lands there again. Kept for the page's life, not across reloads. */
+const readPlaces = new Map<string, { readonly shown: number; readonly fromEnd: number }>();
 
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
 
@@ -4052,10 +4087,22 @@ function SessionSheet(props: {
     rest.push(message);
   }
   const sheetRef = useRef<HTMLElement>(null);
-  const stickRef = useRef(true);
+  const placeKey = `task:${task.threadId}`;
+  const stickRef = useRef((readPlaces.get(placeKey)?.fromEnd ?? 0) < 160);
   const [farFromEnd, setFarFromEnd] = useState(false);
   // Only the latest messages are drawn; scrolling near the top draws older ones.
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useState(() => readPlaces.get(placeKey)?.shown ?? PAGE);
+  // Opened again, the sheet lands where the reader left it, once its messages are drawn.
+  const restoredRef = useRef(false);
+  const hasMessages = messages !== null;
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    const place = readPlaces.get(placeKey);
+    if (!hasMessages || restoredRef.current || sheet === null) return;
+    restoredRef.current = true;
+    if (place !== undefined && place.fromEnd >= 160)
+      sheet.scrollTop = sheet.scrollHeight - sheet.clientHeight - place.fromEnd;
+  }, [hasMessages, placeKey]);
   const visible = rest.slice(-shown);
   const hidden = rest.length - visible.length;
   // How far the reader was from the bottom before older messages were drawn above them.
@@ -4085,6 +4132,7 @@ function SessionSheet(props: {
         const sheet = event.currentTarget;
         const distance = sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop;
         stickRef.current = distance < 160;
+        if (restoredRef.current) readPlaces.set(placeKey, { shown, fromEnd: distance });
         setFarFromEnd(distance > 400);
         if (sheet.scrollTop < 400 && hidden > 0 && keepRef.current === null) {
           keepRef.current = sheet.scrollHeight - sheet.scrollTop;
