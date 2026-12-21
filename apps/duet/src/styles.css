@@ -1903,17 +1903,31 @@ code {
   gap: 7px;
   min-width: 0;
 }
-/* While its reply scrolls by, the session line stays under the top bar. */
+/* While its reply scrolls by, the session line stays under the top bar as a quiet card. */
 .thread-pin {
   display: flow-root;
   position: sticky;
   top: calc(env(safe-area-inset-top) + 56px);
   z-index: 2;
-  background: var(--bg);
-  padding-bottom: 4px;
 }
 .thread-pin > .thread + .thread {
   margin-top: 8px;
+}
+/* The card is drawn on the connector's pseudo-element so sticking never shifts layout. */
+.thread-pin.stuck > .thread {
+  isolation: isolate;
+}
+.thread-pin.stuck > .thread::before {
+  z-index: -1;
+  inset: -7px -4px -7px -14px;
+  width: auto;
+  height: auto;
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(40, 30, 20, 0.05);
 }
 /* The icon and the connector sit on the title line, not between title and "Cho câu". */
 .thread > svg {

@@ -1674,7 +1674,7 @@ function ChatView(props: {
           return (
             <div key={item.id} id={`msg-${item.id}`}>
               {header.length > 0 ? (
-                <div className="thread-pin">
+                <PinnedThreads>
                   {header.map((report) => (
                     <ThreadLine
                       key={report.task.threadId}
@@ -1683,7 +1683,7 @@ function ChatView(props: {
                       onOpen={() => props.onOpenTask(report.task.threadId)}
                     />
                   ))}
-                </div>
+                </PinnedThreads>
               ) : null}
               <div className="ai">
                 <div className="rt-body">
@@ -1825,6 +1825,37 @@ function Spark() {
         );
       })}
     </svg>
+  );
+}
+
+// Fine steps so a pin that starts moving away again reports it promptly.
+const STICK_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
+
+/** The session lines above a reply; once they stick under the top bar they float as a card. */
+function PinnedThreads(props: { readonly children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (node === null) return;
+    const top = Number.parseFloat(getComputedStyle(node).top);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry !== undefined) {
+          setStuck(
+            entry.intersectionRatio < 1 && Math.abs(entry.boundingClientRect.top - top) < 1.5,
+          );
+        }
+      },
+      { rootMargin: `-${top + 1}px 0px 0px 0px`, threshold: STICK_STEPS },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={stuck ? "thread-pin stuck" : "thread-pin"}>
+      {props.children}
+    </div>
   );
 }
 
