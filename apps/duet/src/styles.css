@@ -1914,6 +1914,17 @@ code {
   margin-top: 8px;
 }
 /* The card is drawn on the connector's pseudo-element so sticking never shifts layout. */
+.thread-pin.stuck {
+  /* Covers the top bar's fading lower edge so no text peeks above the card. */
+}
+.thread-pin.stuck::before {
+  content: "";
+  position: absolute;
+  inset: -16px 0 auto;
+  height: 36px;
+  z-index: -1;
+  background: linear-gradient(var(--bg) 75%, transparent);
+}
 .thread-pin.stuck > .thread {
   isolation: isolate;
 }
