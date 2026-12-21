@@ -8,12 +8,14 @@ import {
 } from "@t3tools/contracts";
 import { readTailscaleOwnerLogin } from "@t3tools/tailscale";
 import * as NodeOS from "node:os";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -98,12 +100,39 @@ const tasksRoute = HttpRouter.add(
     AuthOrchestrationReadScope,
     Effect.gen(function* () {
       const heartbeat = yield* DuetHeartbeat;
-      return HttpServerResponse.jsonUnsafe({ tasks: yield* heartbeat.listTasks });
+      return yield* pollJson({ tasks: yield* heartbeat.listTasks });
     }),
   ),
 );
 
 const notFound = () => HttpServerResponse.text("Not Found", { status: 404 });
+
+// A phone on mobile data asks again with the tag it holds; an unchanged answer costs a 304, no body.
+const unchanged = (request: HttpServerRequest.HttpServerRequest, etag: string) =>
+  (request.headers["if-none-match"] ?? "")
+    .split(",")
+    .some((tag) => tag.trim().replace(/^W\//, "") === etag.replace(/^W\//, ""));
+
+const notModified = (etag: string) =>
+  HttpServerResponse.empty({
+    status: 304,
+    headers: { ETag: etag, "Cache-Control": "private, no-cache" },
+  });
+
+const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
+
+/** JSON the app polls: tagged by its content, so an unchanged poll answers 304. */
+const pollJson = Effect.fn("duet.pollJson")(function* (body: unknown) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const text = yield* encodeJson(body).pipe(Effect.orDie);
+  const digest = yield* Digest.Digest;
+  const etag = `"${(yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text))).slice(0, 32)}"`;
+  if (unchanged(request, etag)) return notModified(etag);
+  return HttpServerResponse.text(text, {
+    contentType: "application/json",
+    headers: { ETag: etag, "Cache-Control": "private, no-cache" },
+  });
+});
 
 const taskMessagesRoute = HttpRouter.add(
   "GET",
@@ -116,7 +145,7 @@ const taskMessagesRoute = HttpRouter.add(
       if (threadId === null || threadId === "") return notFound();
       const heartbeat = yield* DuetHeartbeat;
       const messages = yield* heartbeat.taskMessages(ThreadId.make(threadId));
-      return messages === null ? notFound() : HttpServerResponse.jsonUnsafe({ messages });
+      return messages === null ? notFound() : yield* pollJson({ messages });
     }),
   ),
 );
@@ -182,6 +211,11 @@ const mediaRoute = HttpRouter.add(
       if (!inside) return notFound();
       const ext = path.extname(real).toLowerCase();
       const headers = { "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" };
+      const stat = yield* fs.stat(real).pipe(Effect.orElseSucceed(() => null));
+      if (stat === null) return notFound();
+      const modified = Option.getOrUndefined(stat.mtime)?.getTime() ?? 0;
+      const etag = `"${Number(stat.size).toString(16)}-${modified.toString(16)}"`;
+      if (unchanged(request, etag)) return notModified(etag);
       const video = STREAMED_TYPES[ext];
       if (video === undefined) {
         return yield* HttpServerResponse.file(real, {
@@ -247,7 +281,7 @@ const channelsRoute = HttpRouter.add(
     AuthOrchestrationReadScope,
     Effect.gen(function* () {
       const channels = yield* DuetChannels;
-      return HttpServerResponse.jsonUnsafe(yield* channels.list);
+      return yield* pollJson(yield* channels.list);
     }),
   ),
 );
@@ -408,7 +442,7 @@ const agentWorkRoute = HttpRouter.add(
     AuthOrchestrationReadScope,
     Effect.gen(function* () {
       const work = yield* DuetAgentWork;
-      return HttpServerResponse.jsonUnsafe(yield* work.list);
+      return yield* pollJson(yield* work.list);
     }),
   ),
 );
