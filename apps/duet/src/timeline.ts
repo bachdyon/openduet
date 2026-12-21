@@ -295,14 +295,17 @@ const plainText = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const lastParagraph = (text: string) =>
-  plainText(
+// A closing "Mình báo ngay khi…" is the secretary's own promise, not what it needs from the user.
+const lastParagraph = (text: string) => {
+  const last = plainText(
     text
       .split(/\n\s*\n/)
       .map((part) => part.trim())
       .filter((part) => part !== "")
       .at(-1) ?? "",
   );
+  return /^mình\s/i.test(last) ? "" : last;
+};
 
 const firstSentence = (text: string) => {
   const plain = text
