@@ -80,6 +80,8 @@ export interface DuetTask {
   readonly createdAt: string;
   readonly status: "running" | "waiting" | "done" | "failed" | "stopped" | "idle";
   readonly stuck: boolean;
+  /** The run going on now, so the app can offer Stop. */
+  readonly runId: string | null;
   /** Commands its turn left running in the background; the session counts as working till they end. */
   readonly background: number;
   readonly startedAt: string | null;
@@ -955,6 +957,7 @@ const make = Effect.gen(function* () {
                     ? "idle"
                     : "stopped",
         stuck: active && isStuck(threadId),
+        runId: shell.activeRunId ?? null,
         background,
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),

@@ -57,6 +57,8 @@ export interface DuetConnection {
   ) => Promise<void>;
   /** Takes back a message still waiting behind the running turn. */
   readonly cancelQueued: (threadId: string, runId: string) => Promise<void>;
+  /** Interrupts the run going on in a session. */
+  readonly stop: (threadId: string, runId: string) => Promise<void>;
   /** Gives a session a name of the user's own. */
   readonly rename: (threadId: string, title: string) => Promise<void>;
   /** Stores a file on the server, ready to go with a message. */
@@ -369,6 +371,14 @@ export function connect(
         commandId: CommandId.make(`duet:${newId()}`),
         threadId: ThreadId.make(target),
         title,
+      }),
+    stop: (target, runId) =>
+      dispatch({
+        type: "run.interrupt",
+        commandId: CommandId.make(`duet:${newId()}`),
+        threadId: ThreadId.make(target),
+        runId: RunId.make(runId),
+        reason: "openduet: stopped by the user",
       }),
     cancelQueued: (target, runId) =>
       dispatch({

@@ -86,6 +86,8 @@ import {
 } from "./timeline.ts";
 
 const ACTIVE_RUN = new Set(["preparing", "queued", "starting", "running", "waiting"]);
+/** A run that has begun: a queued one is taken back from its own bubble, not with Stop. */
+const RUN_STOPPABLE = new Set(["preparing", "starting", "running", "waiting"]);
 
 type Tab = "chat" | "todo" | "machine";
 
@@ -515,6 +517,7 @@ export function App() {
       .toSorted((a, b) => a.at - b.at);
   }, [projection]);
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
+  const runningId = projection?.runs.find((run) => RUN_STOPPABLE.has(run.status))?.id ?? null;
   // A question answered by message stays "pending" after its run ends; once the user has written
   // anything since, it is moot, and showing it would hide that the secretary is working.
   const lastAuthored = messages.findLast((message) => message.authored)?.at ?? 0;
@@ -935,6 +938,11 @@ export function App() {
               placeholder={channel.id === MAIN_CHANNEL_ID ? "Nhắn thư ký" : "Nhắn tin"}
               disabled={connection === null}
               onSend={sendChat}
+              onStop={
+                connection === null || runningId === null || threadId === undefined
+                  ? undefined
+                  : () => connection.stop(threadId, runningId)
+              }
               context={speechContext(
                 `Kênh: ${channel.title}`,
                 messages.map((message) => ({ role: message.role, text: message.text })),
@@ -2402,8 +2410,11 @@ function Composer(props: {
   readonly onDown?: (() => void) | undefined;
   /** The conversation the message joins: dictated words it makes sense of are corrected. */
   readonly context?: string | undefined;
+  /** Given while a turn runs: with nothing typed, Send becomes Stop. */
+  readonly onStop?: (() => Promise<void>) | undefined;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
   // Sends still going after a couple of seconds; a quick send shows nothing, so nothing shifts.
   const [slow, setSlow] = useState(0);
   const [files, setFiles] = useState<ReadonlyArray<PendingFile>>([]);
@@ -2458,6 +2469,7 @@ function Composer(props: {
         : (heard, before) => fixSpeech(heard, props.context ?? "", before),
   });
   const canSend = !props.disabled && !uploading && (props.draft.trim() !== "" || ready.length > 0);
+  const stopShown = props.onStop !== undefined && props.draft.trim() === "" && files.length === 0;
   const [holding, setHolding] = useState(false);
   const held = useRef<{ timer: ReturnType<typeof setTimeout> | undefined; fired: boolean }>({
     timer: undefined,
@@ -2665,38 +2677,63 @@ function Composer(props: {
             <Icon name={dictation.listening ? "stop" : "mic"} size={21} />
           </button>
         ) : null}
-        <button
-          type="submit"
-          className={`send${holding ? " holding" : ""}`}
-          aria-label="Gửi"
-          disabled={!canSend}
-          onPointerDown={(event) => {
-            // Keeps the text box focused: a closing keyboard would slide Send out from under the finger.
-            event.preventDefault();
-            if (props.holdToQueue !== true || !canSend) return;
-            held.current.fired = false;
-            setHolding(true);
-            // oxlint-disable-next-line effecttsgo/global-timers -- a React press timer, outside an Effect runtime
-            held.current.timer = setTimeout(() => {
-              held.current.fired = true;
-              setHolding(false);
-              navigator.vibrate?.(30);
-              send(true);
-            }, HOLD_TO_QUEUE_MS);
-          }}
-          onPointerUp={releaseHold}
-          onPointerLeave={releaseHold}
-          onPointerCancel={releaseHold}
-          onContextMenu={(event) => event.preventDefault()}
-          onClick={(event) => {
-            // The hold already sent it; the click that ends the press must not send again.
-            if (!held.current.fired) return;
-            held.current.fired = false;
-            event.preventDefault();
-          }}
-        >
-          <Icon name="send" size={20} />
-        </button>
+        {stopShown ? (
+          <button
+            type="button"
+            className="send stop"
+            aria-label="Dừng lượt đang chạy"
+            disabled={stopping}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const stop = props.onStop;
+              if (stop === undefined) return;
+              setError(null);
+              setStopping(true);
+              stop().then(
+                () => setStopping(false),
+                () => {
+                  setStopping(false);
+                  setError("Chưa dừng được. Thử lại.");
+                },
+              );
+            }}
+          >
+            <Icon name="stop" size={18} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className={`send${holding ? " holding" : ""}`}
+            aria-label="Gửi"
+            disabled={!canSend}
+            onPointerDown={(event) => {
+              // Keeps the text box focused: a closing keyboard would slide Send out from under the finger.
+              event.preventDefault();
+              if (props.holdToQueue !== true || !canSend) return;
+              held.current.fired = false;
+              setHolding(true);
+              // oxlint-disable-next-line effecttsgo/global-timers -- a React press timer, outside an Effect runtime
+              held.current.timer = setTimeout(() => {
+                held.current.fired = true;
+                setHolding(false);
+                navigator.vibrate?.(30);
+                send(true);
+              }, HOLD_TO_QUEUE_MS);
+            }}
+            onPointerUp={releaseHold}
+            onPointerLeave={releaseHold}
+            onPointerCancel={releaseHold}
+            onContextMenu={(event) => event.preventDefault()}
+            onClick={(event) => {
+              // The hold already sent it; the click that ends the press must not send again.
+              if (!held.current.fired) return;
+              held.current.fired = false;
+              event.preventDefault();
+            }}
+          >
+            <Icon name="send" size={20} />
+          </button>
+        )}
       </form>
     </div>
   );
@@ -4290,6 +4327,15 @@ function SessionSheet(props: {
           }
           disabled={props.connection === null}
           holdToQueue={task.status === "running"}
+          onStop={
+            props.connection === null || task.runId == null || task.status !== "running"
+              ? undefined
+              : (() => {
+                  const { connection } = props;
+                  const runId = task.runId;
+                  return () => connection.stop(task.threadId, runId).then(() => props.onSent());
+                })()
+          }
           onSend={(text, attachments, held) => {
             if (props.connection === null) return Promise.reject(new Error("Chưa kết nối"));
             stickRef.current = true;
