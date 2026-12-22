@@ -46,7 +46,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   gửi đi thì trợ lý đọc được nguyên văn. Dán chữ ngắn vẫn vào thẳng ô nhắn.
 - Ảnh và video của agent (dòng ảnh markdown hoặc đường dẫn trong `code`): ảnh hiện ngay, video thành trình phát, chạy và tua được trên điện thoại; file ngoài thư mục dự án không hiện.
 - Nút micro cạnh nút Gửi: nói tiếng Việt thì chữ hiện vào ô nhập và nối tiếp chữ đang có; không viết hoa đầu mỗi cụm (trừ tên riêng, chữ viết tắt); bấm lại hoặc Gửi thì dừng.
-- Nhấn giữ tin: Sao chép (chữ thuần, không kèm thẻ) và Chọn văn bản.
+- Dưới mỗi tin (kênh chat và màn phiên) có nút sao chép cạnh giờ; bấm thì hiện dấu tích. Nhấn giữ chữ là chọn văn bản ngay tại chỗ bằng cách chọn của điện thoại, không mở menu hay màn nào khác.
 - Thẻ phiên phụ đúng trạng thái; "Xem kết quả" cuộn tới báo cáo.
 - Nhiều điều cần quyết: một thẻ câu hỏi, mỗi điều một câu có mô tả và "Khác…" để tự điền; không có
   danh sách "Cần bạn quyết" trong tin.

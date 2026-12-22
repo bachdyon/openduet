@@ -302,13 +302,30 @@ code {
 }
 /* Inset by padding: the sheet's own rule resets its children's side margins. */
 .msg-time {
-  margin: -4px 0 6px;
-  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -6px 0 4px;
+  padding: 0 10px 0 16px;
   font-size: 13px;
   color: var(--ink3);
 }
 .msg-time.mine {
-  text-align: right;
+  flex-direction: row-reverse;
+  padding: 0 16px 0 10px;
+}
+.msg-copy {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink3);
+}
+.msg-copy:active {
+  background: #ece9e3;
 }
 .ai {
   margin: 8px 16px;
@@ -2180,67 +2197,6 @@ button.link {
   cursor: pointer;
 }
 
-/* Holding a message opens our menu, not the phone's selection. */
-@media (hover: none) {
-  .ai,
-  .me {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-  }
-}
-.hold-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  background: rgb(31 30 28 / 0.18);
-}
-.hold-menu {
-  position: fixed;
-  /* Centred with margins, not a transform: the rise animation sets transform and would undo it. */
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  z-index: 31;
-  width: min(280px, calc(100vw - 48px));
-  background: var(--card);
-  border-radius: 20px;
-  box-shadow: 0 12px 40px rgb(31 30 28 / 0.22);
-  padding: 6px;
-  animation: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.hold-menu button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  font: inherit;
-  font-size: 16px;
-  color: var(--ink);
-  text-align: left;
-}
-.hold-menu button:active {
-  background: #ece9e3;
-}
-.select-sheet {
-  z-index: 32;
-  padding-bottom: 40px;
-}
-.select-text {
-  margin: 8px 22px;
-  padding: 10px 2px;
-  white-space: pre-wrap;
-  font-size: 16px;
-  line-height: 1.55;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
 /* A question's choices stack full width, like the Claude app's, with "Khác…" last. */
 .ask-progress {
   margin: 0 0 10px;
@@ -2579,7 +2535,7 @@ button.link {
     max-width: 412px;
     margin: 10px auto 0;
   }
-  .wide .sheet:not(.select-sheet) {
+  .wide .sheet {
     left: auto;
     width: var(--panel);
     border-left: 1px solid var(--line);
@@ -2624,7 +2580,7 @@ button.link {
     background: var(--clay);
   }
   /* The panel's message column is 720px, not the phone's 440px. */
-  .wide .sheet:not(.select-sheet) {
+  .wide .sheet {
     --col: 360px;
   }
   .wide .grab {

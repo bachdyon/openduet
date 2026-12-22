@@ -145,10 +145,38 @@ const timeAgo = (at: number, now: number) => {
   return days < 3 && rest > 0 ? `${days} ngày ${rest} giờ trước` : `${days} ngày trước`;
 };
 
-function MessageTime(props: { readonly at: number; readonly mine?: boolean }) {
+/** The line under a message: when it was sent, and a button to copy its text. */
+function MessageTime(props: {
+  readonly at: number;
+  readonly mine?: boolean;
+  readonly copy?: string;
+}) {
   const now = useSyncExternalStore(onMinute, readMinute);
-  if (!Number.isFinite(props.at) || props.at <= 0) return null;
-  return <p className={`msg-time${props.mine ? " mine" : ""}`}>{timeAgo(props.at, now)}</p>;
+  const [copied, setCopied] = useState(false);
+  const dated = Number.isFinite(props.at) && props.at > 0;
+  const copy = props.copy?.trim() ?? "";
+  if (!dated && copy === "") return null;
+  return (
+    <div className={`msg-time${props.mine ? " mine" : ""}`}>
+      {dated ? <span>{timeAgo(props.at, now)}</span> : null}
+      {copy === "" ? null : (
+        <button
+          type="button"
+          className="msg-copy"
+          aria-label={copied ? "Đã sao chép" : "Sao chép"}
+          onClick={() => {
+            void copyText(copy).then((ok) => {
+              setCopied(ok);
+              // oxlint-disable-next-line effecttsgo/global-timers -- shows the tick for a moment
+              if (ok) setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          <Icon name={copied ? "check" : "copy"} size={15} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** How long a running session has been at it: "vừa nãy" would read as finished. */
@@ -711,7 +739,6 @@ export function App() {
     >
       {wide ? <Resizer edge="side" /> : null}
       {wide && panel ? <Resizer edge="panel" /> : null}
-      <MessageMenu />
       <ImageViewer />
       {exitWarned ? (
         <p className="exit-toast" role="status">
@@ -1055,10 +1082,6 @@ function Logo() {
   );
 }
 
-/** The plain text of a chat bubble, without the cards and buttons inside it. */
-const bubbleText = (bubble: HTMLElement) =>
-  (bubble.querySelector<HTMLElement>(".rt-body") ?? bubble).innerText.trim();
-
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -1076,8 +1099,6 @@ async function copyText(text: string): Promise<boolean> {
     return copied;
   }
 }
-
-const HOLD_MS = 450;
 
 const PICTURE_LINKS = "a.rt-img, a.me-image, a.work-result.shot";
 const EXIT_WINDOW_MS = 2_000;
@@ -1174,143 +1195,6 @@ function ImageViewer() {
         <Icon name="close" size={22} />
       </button>
     </div>
-  );
-}
-
-/**
- * Holding a message opens Sao chép / Chọn văn bản. One listener on the document serves every
- * bubble, and the phone's own text selection is off on bubbles so the hold is ours.
- */
-function MessageMenu() {
-  const [held, setHeld] = useState<{ readonly text: string; readonly y: number } | null>(null);
-  const [selecting, setSelecting] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let start: { x: number; y: number } | null = null;
-    // A hold is one finger only: Android's three-finger screenshot swipe starts as a touch on a
-    // bubble, and the system takes the other fingers without always sending pointercancel.
-    const fingers = new Set<number>();
-    const cancel = () => {
-      clearTimeout(timer);
-      start = null;
-    };
-    const lift = (event: PointerEvent) => {
-      fingers.delete(event.pointerId);
-      cancel();
-    };
-    const down = (event: PointerEvent) => {
-      // The first finger of a new touch is primary: drop fingers whose lift never arrived.
-      if (event.isPrimary) fingers.clear();
-      fingers.add(event.pointerId);
-      cancel();
-      if (fingers.size > 1) return;
-      const target = event.target as HTMLElement | null;
-      if (target === null || target.closest("a, button, input, textarea, .rt-img") !== null) return;
-      const bubble = target.closest<HTMLElement>(".ai, .me");
-      if (bubble === null) return;
-      start = { x: event.clientX, y: event.clientY };
-      const y = event.clientY;
-      // oxlint-disable-next-line effecttsgo/global-timers -- a touch gesture, outside an Effect runtime
-      timer = setTimeout(() => {
-        start = null;
-        if (fingers.size !== 1 || document.visibilityState !== "visible") return;
-        const text = bubbleText(bubble);
-        if (text === "") return;
-        navigator.vibrate?.(10);
-        setCopied(false);
-        setHeld({ text, y });
-      }, HOLD_MS);
-    };
-    const move = (event: PointerEvent) => {
-      if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
-        cancel();
-      }
-    };
-    const menu = (event: Event) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest(".ai, .me") && !target.closest("a")) event.preventDefault();
-    };
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", lift);
-    document.addEventListener("pointercancel", lift);
-    // Capture: the chat scrolls inside its own element, and scroll events do not bubble.
-    document.addEventListener("scroll", cancel, { capture: true, passive: true });
-    document.addEventListener("contextmenu", menu);
-    document.addEventListener("visibilitychange", cancel);
-    window.addEventListener("blur", cancel);
-    return () => {
-      cancel();
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", lift);
-      document.removeEventListener("pointercancel", lift);
-      document.removeEventListener("scroll", cancel, { capture: true });
-      document.removeEventListener("contextmenu", menu);
-      document.removeEventListener("visibilitychange", cancel);
-      window.removeEventListener("blur", cancel);
-    };
-  }, []);
-
-  if (selecting !== null) {
-    return (
-      <section className="sheet select-sheet" aria-label="Chọn văn bản">
-        <header className="detail-head">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Đóng"
-            onClick={() => setSelecting(null)}
-          >
-            <Icon name="close" />
-          </button>
-          <span className="grow">
-            <b>Chọn văn bản</b>
-            <small className="muted">Giữ một chữ rồi kéo để chọn</small>
-          </span>
-        </header>
-        <div className="select-text">{selecting}</div>
-      </section>
-    );
-  }
-  if (held === null) return null;
-  return (
-    <>
-      <div className="hold-scrim" onClick={() => setHeld(null)} aria-hidden="true" />
-      <div
-        className="hold-menu"
-        role="menu"
-        style={{ top: Math.min(Math.max(held.y - 60, 80), window.innerHeight - 200) }}
-      >
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            void copyText(held.text).then((ok) => {
-              setCopied(ok);
-              // oxlint-disable-next-line effecttsgo/global-timers -- closes the menu after showing it worked
-              setTimeout(() => setHeld(null), ok ? 700 : 1600);
-            });
-          }}
-        >
-          <Icon name={copied ? "check" : "copy"} size={20} />
-          {copied ? "Đã sao chép" : "Sao chép"}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setSelecting(held.text);
-            setHeld(null);
-          }}
-        >
-          <Icon name="select" size={20} />
-          Chọn văn bản
-        </button>
-      </div>
-    </>
   );
 }
 
@@ -1666,7 +1550,7 @@ function ChatView(props: {
                   attachments={item.attachments}
                   connection={props.connection}
                 />
-                <MessageTime at={item.at} mine />
+                <MessageTime at={item.at} mine copy={item.text} />
               </Fragment>
             );
           }
@@ -1701,7 +1585,7 @@ function ChatView(props: {
                     />
                   ))}
               </div>
-              <MessageTime at={item.at} />
+              <MessageTime at={item.at} copy={splitReport(item.text).body} />
               {item.id === lastReplyId ? (
                 <Suggestions
                   updating={props.busy}
@@ -4286,7 +4170,7 @@ function SessionSheet(props: {
                 <RichText text={message.text} />
               </div>
             </div>
-            <MessageTime at={Date.parse(message.createdAt)} />
+            <MessageTime at={Date.parse(message.createdAt)} copy={message.text} />
           </Fragment>
         ) : message.fromAgent ? (
           <p key={message.id} className="origin">
@@ -4300,7 +4184,7 @@ function SessionSheet(props: {
               attachments={message.attachments}
               connection={props.connection}
             />
-            <MessageTime at={Date.parse(message.createdAt)} mine />
+            <MessageTime at={Date.parse(message.createdAt)} mine copy={message.text} />
           </Fragment>
         ),
       )}
