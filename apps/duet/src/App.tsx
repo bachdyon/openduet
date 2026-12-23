@@ -36,6 +36,7 @@ import {
   fetchChannels,
   fetchProviders,
   fetchTaskMessages,
+  fetchTaskThread,
   fixSpeech,
   fetchTasks,
   openChannelSession,
@@ -4413,23 +4414,30 @@ function SideChat(props: {
     threadId === null ? [] : (seenMessages.get(threadId) ?? null),
   );
   const [pending, setPending] = useState<
-    ReadonlyArray<{ readonly id: string; readonly text: string }>
+    ReadonlyArray<{
+      readonly id: string;
+      readonly text: string;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    }>
   >([]);
+  const [runId, setRunId] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => takeDraft(`aside:${task.threadId}`));
   const sheetRef = useRef<HTMLElement>(null);
   const last = messages?.at(-1);
-  const busy =
-    pending.length > 0 || (last !== undefined && (last.role === "user" || last.streaming === true));
+  // The run is the truth once the aside is read; a question just sent waits as pending.
+  const busy = runId !== null || pending.length > 0 || last?.streaming === true;
   // Reads the aside again every few seconds while an answer is on its way.
   useEffect(() => {
     if (threadId === null) return;
     let stopped = false;
     const load = () =>
-      void fetchTaskMessages(threadId).then(
-        (next) => {
-          if (stopped || next === null) return;
+      void fetchTaskThread(threadId).then(
+        (thread) => {
+          if (stopped || thread === null) return;
+          const next = thread.messages;
           seenMessages.set(threadId, next);
           setMessages(next);
+          setRunId(thread.runId);
           const sent = new Set(next.map((message) => message.text));
           setPending((current) => current.filter((item) => !sent.has(item.text)));
         },
@@ -4473,6 +4481,7 @@ function SideChat(props: {
             onClick={() => {
               setThreadId(null);
               setMessages([]);
+              setRunId(null);
             }}
           >
             <Icon name="plus" size={17} />
@@ -4508,7 +4517,12 @@ function SideChat(props: {
         ),
       )}
       {pending.map((item) => (
-        <UserBubble key={item.id} text={item.text} attachments={[]} connection={props.connection} />
+        <UserBubble
+          key={item.id}
+          text={item.text}
+          attachments={item.attachments}
+          connection={props.connection}
+        />
       ))}
       {busy && last?.streaming !== true ? (
         <div className="running static">
@@ -4524,13 +4538,25 @@ function SideChat(props: {
           draft={draft}
           setDraft={setDraft}
           placeholder={`Hỏi ${providerName(task.provider)} về phiên này`}
-          disabled={props.connection === null || busy}
-          onSend={async (text) => {
+          disabled={props.connection === null}
+          onStop={
+            props.connection === null || threadId === null || runId === null
+              ? undefined
+              : (() => {
+                  const { connection } = props;
+                  const target = threadId;
+                  const running = runId;
+                  return () => connection.stop(target, running).then(() => setRunId(null));
+                })()
+          }
+          onUpload={props.connection?.upload}
+          onSend={async (typed, attachments) => {
             const { connection } = props;
             if (connection === null) throw new Error("Chưa kết nối");
+            const text = typed === "" ? ATTACHMENTS_ONLY : typed;
             // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
             const id = crypto.randomUUID();
-            setPending((current) => [...current, { id, text }]);
+            setPending((current) => [...current, { id, text, attachments }]);
             try {
               let target = threadId;
               if (target === null) {
@@ -4539,7 +4565,8 @@ function SideChat(props: {
                 setThreadId(target);
                 props.onSent();
               }
-              await connection.send(text, "now", target);
+              // Asked again before the answer is done, it joins that answer.
+              await connection.send(text, busy ? "steer" : "now", target, attachments);
             } catch (cause) {
               setPending((current) => current.filter((item) => item.id !== id));
               throw cause;

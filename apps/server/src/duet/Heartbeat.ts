@@ -134,6 +134,8 @@ export class DuetHeartbeat extends Context.Service<
     readonly taskMessages: (
       threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<DuetTaskMessage> | null>;
+    /** The run going on in a thread, so the phone can stop it. */
+    readonly activeRunId: (threadId: ThreadId) => Effect.Effect<string | null>;
     /**
      * Tells a new secretary session where its channel's notes are. With `remember` it also gets
      * those notes and the recent chat of the first of `carryFrom` that has any (the session just
@@ -1134,7 +1136,19 @@ const make = Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.logWarning("briefing openduet session failed", { cause })),
   );
 
-  return { start, listTasks, taskMessages, briefSession } satisfies DuetHeartbeat["Service"];
+  const activeRunId = (threadId: ThreadId) =>
+    threads.getThreadShell(threadId).pipe(
+      Effect.map((shell) => shell?.activeRunId ?? null),
+      Effect.orElseSucceed(() => null),
+    );
+
+  return {
+    start,
+    listTasks,
+    taskMessages,
+    activeRunId,
+    briefSession,
+  } satisfies DuetHeartbeat["Service"];
 });
 
 export const layer = Layer.effect(DuetHeartbeat, make);

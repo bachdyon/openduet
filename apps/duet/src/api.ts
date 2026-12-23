@@ -67,15 +67,30 @@ export interface DuetTaskMessage {
 export async function fetchTaskMessages(
   threadId: string,
 ): Promise<ReadonlyArray<DuetTaskMessage> | null> {
+  return (await fetchTaskThread(threadId))?.messages ?? null;
+}
+
+/** A thread's conversation and the run going on in it, if any. */
+export async function fetchTaskThread(threadId: string): Promise<{
+  readonly messages: ReadonlyArray<DuetTaskMessage>;
+  readonly runId: string | null;
+} | null> {
   const response = await fetch(`/api/duet/task-messages?threadId=${encodeURIComponent(threadId)}`, {
     credentials: "same-origin",
     // A phone on a weak network can leave a request hanging; give up so the view can retry.
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) return null;
-  const body = (await response.json()) as { messages?: ReadonlyArray<DuetTaskMessage> };
-  // T3 lists messages of runs that failed to start after the rest; the phone reads by time.
-  return body.messages?.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)) ?? null;
+  const body = (await response.json()) as {
+    messages?: ReadonlyArray<DuetTaskMessage>;
+    runId?: string | null;
+  };
+  if (body.messages === undefined) return null;
+  return {
+    // T3 lists messages of runs that failed to start after the rest; the phone reads by time.
+    messages: body.messages.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    runId: body.runId ?? null,
+  };
 }
 
 export interface DuetProvider {

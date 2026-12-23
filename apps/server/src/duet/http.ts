@@ -145,7 +145,11 @@ const taskMessagesRoute = HttpRouter.add(
       if (threadId === null || threadId === "") return notFound();
       const heartbeat = yield* DuetHeartbeat;
       const messages = yield* heartbeat.taskMessages(ThreadId.make(threadId));
-      return messages === null ? notFound() : yield* pollJson({ messages });
+      if (messages === null) return notFound();
+      return yield* pollJson({
+        messages,
+        runId: yield* heartbeat.activeRunId(ThreadId.make(threadId)),
+      });
     }),
   ),
 );
