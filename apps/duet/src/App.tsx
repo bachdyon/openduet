@@ -153,6 +153,9 @@ function MessageTime(props: {
   readonly at: number;
   readonly mine?: boolean;
   readonly copy?: string;
+  /** Given under a message whose turn failed: sends it again. */
+  readonly onRetry?: (() => void) | undefined;
+  readonly retrying?: boolean;
 }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   const [copied, setCopied] = useState(false);
@@ -176,6 +179,17 @@ function MessageTime(props: {
           }}
         >
           <Icon name={copied ? "check" : "copy"} size={15} />
+        </button>
+      )}
+      {props.onRetry === undefined ? null : (
+        <button
+          type="button"
+          className="msg-copy"
+          aria-label="Gửi lại tin này"
+          disabled={props.retrying}
+          onClick={props.onRetry}
+        >
+          <Icon name="refresh" size={15} />
         </button>
       )}
     </div>
@@ -4073,8 +4087,20 @@ function SessionSheet(props: {
   const rest: Array<DuetTaskMessage & { readonly resumes?: number }> = [];
   // Waiting messages sit together at the end, each with a way to take it back.
   const queued = all.filter((message) => message.queuedRunId !== undefined);
+  // A message sent again after its turn failed shows once: the earlier copy goes once the new one
+  // is in, as long as no reply came between them.
+  const resent = new Set<string>();
+  const later = new Set<string>();
+  for (const message of all.toReversed()) {
+    if (message.role === "assistant") later.clear();
+    else if (!message.fromAgent) {
+      const key = `${message.text}\u0000${message.attachments?.length ?? 0}`;
+      if (later.has(key)) resent.add(message.id);
+      later.add(key);
+    }
+  }
   for (const message of all) {
-    if (message.queuedRunId !== undefined) continue;
+    if (message.queuedRunId !== undefined || resent.has(message.id)) continue;
     if (message.role === "user" && isResume(message)) {
       const last = rest.at(-1);
       if (last?.resumes !== undefined)
@@ -4106,6 +4132,28 @@ function SessionSheet(props: {
   const lastAsk = rest.findLast(
     (message) => message.role === "user" && !message.fromAgent && message.resumes === undefined,
   );
+  const resend =
+    task.status !== "failed" || lastAsk === undefined || props.connection === null
+      ? undefined
+      : (() => {
+          const { connection } = props;
+          const ask = lastAsk;
+          return () => {
+            setResending(true);
+            stickRef.current = true;
+            // No pending copy: the message is already on screen and the new one takes its place.
+            connection
+              .send(ask.text, "now", task.threadId, ask.attachments ?? [])
+              .then(
+                () => {
+                  reloadRef.current();
+                  props.onSent();
+                },
+                () => undefined,
+              )
+              .finally(() => setResending(false));
+          };
+        })();
   // The run's end sits where it happened: messages sent after it come below the bar.
   const doneAt = task.status === "done" && task.completedAt !== null ? task.completedAt : null;
   const doneIndex =
@@ -4267,7 +4315,13 @@ function SessionSheet(props: {
                 attachments={message.attachments}
                 connection={props.connection}
               />
-              <MessageTime at={Date.parse(message.createdAt)} mine copy={message.text} />
+              <MessageTime
+                at={Date.parse(message.createdAt)}
+                mine
+                copy={message.text}
+                onRetry={message.id === lastAsk?.id ? resend : undefined}
+                retrying={resending}
+              />
             </Fragment>
           )}
         </Fragment>
@@ -4340,45 +4394,10 @@ function SessionSheet(props: {
         </p>
       ) : null}
       {messages !== null && task.status === "failed" ? (
-        <div className="donebar failbar">
+        <p className="donebar failbar">
           <Icon name="alert" size={18} />
-          <span className="grow">
-            {task.failure ?? "Lượt chạy gặp lỗi. Nhắn một tin để thử lại."}
-            {lastAsk !== undefined && props.connection !== null ? (
-              <button
-                type="button"
-                className="retry-btn"
-                disabled={resending}
-                onClick={() => {
-                  const { connection } = props;
-                  if (connection === null) return;
-                  setResending(true);
-                  stickRef.current = true;
-                  // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
-                  const id = crypto.randomUUID();
-                  const attachments = lastAsk.attachments ?? [];
-                  setPending((current) => [
-                    ...current,
-                    { id, text: lastAsk.text, attachments, queued: false },
-                  ]);
-                  connection
-                    .send(lastAsk.text, "now", task.threadId, attachments)
-                    .then(
-                      () => {
-                        reloadRef.current();
-                        props.onSent();
-                      },
-                      () => setPending((current) => current.filter((item) => item.id !== id)),
-                    )
-                    .finally(() => setResending(false));
-                }}
-              >
-                <Icon name="refresh" size={16} />
-                {resending ? "Đang gửi lại…" : "Gửi lại tin vừa rồi"}
-              </button>
-            ) : null}
-          </span>
-        </div>
+          {task.failure ?? "Lượt chạy gặp lỗi. Nhắn một tin để thử lại."}
+        </p>
       ) : null}
       <ApprovalCard task={task} onDecide={props.onDecide} />
       <div className="sheet-foot">
