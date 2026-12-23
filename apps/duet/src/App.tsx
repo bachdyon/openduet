@@ -155,7 +155,6 @@ function MessageTime(props: {
   readonly copy?: string;
   /** Given under a message whose turn failed: sends it again. */
   readonly onRetry?: (() => void) | undefined;
-  readonly retrying?: boolean;
 }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   const [copied, setCopied] = useState(false);
@@ -186,7 +185,6 @@ function MessageTime(props: {
           type="button"
           className="msg-copy"
           aria-label="Gửi lại tin này"
-          disabled={props.retrying}
           onClick={props.onRetry}
         >
           <Icon name="refresh" size={15} />
@@ -4033,7 +4031,7 @@ function SessionSheet(props: {
   const [renamed, setRenamed] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const [aside, setAside] = useState(false);
-  const [resending, setResending] = useState(false);
+  const [resendStep, setResendStep] = useState<"idle" | "confirm" | "sending" | "failed">("idle");
   const title = renamed ?? task.title;
   const saveName = () => {
     const next = naming?.trim() ?? "";
@@ -4132,28 +4130,27 @@ function SessionSheet(props: {
   const lastAsk = rest.findLast(
     (message) => message.role === "user" && !message.fromAgent && message.resumes === undefined,
   );
-  const resend =
-    task.status !== "failed" || lastAsk === undefined || props.connection === null
-      ? undefined
-      : (() => {
-          const { connection } = props;
-          const ask = lastAsk;
-          return () => {
-            setResending(true);
-            stickRef.current = true;
-            // No pending copy: the message is already on screen and the new one takes its place.
-            connection
-              .send(ask.text, "now", task.threadId, ask.attachments ?? [])
-              .then(
-                () => {
-                  reloadRef.current();
-                  props.onSent();
-                },
-                () => undefined,
-              )
-              .finally(() => setResending(false));
-          };
-        })();
+  // Only a message the failed turn never answered: one with a reply after it was not lost.
+  const canResend =
+    task.status === "failed" &&
+    lastAsk !== undefined &&
+    props.connection !== null &&
+    !rest.slice(rest.indexOf(lastAsk) + 1).some((message) => message.role === "assistant");
+  const resend = () => {
+    const { connection } = props;
+    if (connection === null || lastAsk === undefined) return;
+    setResendStep("sending");
+    stickRef.current = true;
+    // No pending copy: the message is already on screen and the new one takes its place.
+    connection.send(lastAsk.text, "now", task.threadId, lastAsk.attachments ?? []).then(
+      () => {
+        setResendStep("idle");
+        reloadRef.current();
+        props.onSent();
+      },
+      () => setResendStep("failed"),
+    );
+  };
   // The run's end sits where it happened: messages sent after it come below the bar.
   const doneAt = task.status === "done" && task.completedAt !== null ? task.completedAt : null;
   const doneIndex =
@@ -4319,9 +4316,37 @@ function SessionSheet(props: {
                 at={Date.parse(message.createdAt)}
                 mine
                 copy={message.text}
-                onRetry={message.id === lastAsk?.id ? resend : undefined}
-                retrying={resending}
+                onRetry={
+                  message.id === lastAsk?.id && canResend && resendStep === "idle"
+                    ? () => setResendStep("confirm")
+                    : undefined
+                }
               />
+              {message.id === lastAsk?.id && canResend && resendStep !== "idle" ? (
+                <div className="retry-ask" role="status">
+                  <span className="grow">
+                    {resendStep === "confirm"
+                      ? `Gửi lại tin này cho ${providerName(task.provider)}?`
+                      : resendStep === "sending"
+                        ? "Đang gửi lại…"
+                        : "Chưa gửi được. Kiểm tra mạng rồi thử lại."}
+                  </span>
+                  {resendStep === "sending" ? null : (
+                    <>
+                      <button
+                        type="button"
+                        className="retry-no"
+                        onClick={() => setResendStep("idle")}
+                      >
+                        Thôi
+                      </button>
+                      <button type="button" className="retry-yes" onClick={() => resend()}>
+                        {resendStep === "failed" ? "Thử lại" : "Gửi lại"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
             </Fragment>
           )}
         </Fragment>
