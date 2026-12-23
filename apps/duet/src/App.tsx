@@ -4019,6 +4019,7 @@ function SessionSheet(props: {
   const [renamed, setRenamed] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const [aside, setAside] = useState(false);
+  const [resending, setResending] = useState(false);
   const title = renamed ?? task.title;
   const saveName = () => {
     const next = naming?.trim() ?? "";
@@ -4101,6 +4102,10 @@ function SessionSheet(props: {
       sheet.scrollTop = sheet.scrollHeight - sheet.clientHeight - place.fromEnd;
   }, [hasMessages, placeKey]);
   const visible = rest.slice(-shown);
+  // What a failed turn was asked: the button under the error sends it again.
+  const lastAsk = rest.findLast(
+    (message) => message.role === "user" && !message.fromAgent && message.resumes === undefined,
+  );
   // The run's end sits where it happened: messages sent after it come below the bar.
   const doneAt = task.status === "done" && task.completedAt !== null ? task.completedAt : null;
   const doneIndex =
@@ -4335,10 +4340,45 @@ function SessionSheet(props: {
         </p>
       ) : null}
       {messages !== null && task.status === "failed" ? (
-        <p className="donebar failbar">
+        <div className="donebar failbar">
           <Icon name="alert" size={18} />
-          {task.failure ?? "Lượt chạy gặp lỗi. Nhắn một tin để thử lại."}
-        </p>
+          <span className="grow">
+            {task.failure ?? "Lượt chạy gặp lỗi. Nhắn một tin để thử lại."}
+            {lastAsk !== undefined && props.connection !== null ? (
+              <button
+                type="button"
+                className="retry-btn"
+                disabled={resending}
+                onClick={() => {
+                  const { connection } = props;
+                  if (connection === null) return;
+                  setResending(true);
+                  stickRef.current = true;
+                  // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
+                  const id = crypto.randomUUID();
+                  const attachments = lastAsk.attachments ?? [];
+                  setPending((current) => [
+                    ...current,
+                    { id, text: lastAsk.text, attachments, queued: false },
+                  ]);
+                  connection
+                    .send(lastAsk.text, "now", task.threadId, attachments)
+                    .then(
+                      () => {
+                        reloadRef.current();
+                        props.onSent();
+                      },
+                      () => setPending((current) => current.filter((item) => item.id !== id)),
+                    )
+                    .finally(() => setResending(false));
+                }}
+              >
+                <Icon name="refresh" size={16} />
+                {resending ? "Đang gửi lại…" : "Gửi lại tin vừa rồi"}
+              </button>
+            ) : null}
+          </span>
+        </div>
       ) : null}
       <ApprovalCard task={task} onDecide={props.onDecide} />
       <div className="sheet-foot">

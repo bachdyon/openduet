@@ -90,6 +90,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
 - Thanh "Xong" nằm ngay sau tin cuối của lượt đó; tin bạn gửi sau khi xong (kể cả tin đang gửi) hiện bên dưới thanh.
 - Nút "Hỏi riêng" ở đầu màn phiên mở nhánh ẩn: hỏi về phiên mà phiên chính và thư ký không thấy gì; mở lại vẫn còn cuộc hỏi cũ, nút "Mới" mở nhánh mới từ phiên lúc đó. Gửi kèm ảnh/file được; đang trả lời mà ô trống thì nút gửi thành Dừng, dừng xong không kẹt "đang trả lời".
+- Phiên gặp lỗi: dưới ô báo lỗi có nút "Gửi lại tin vừa rồi", gửi lại đúng tin cuối bạn gửi (cả ảnh/file kèm).
 - Mở phiên có nhiều ảnh/video, hoặc nhắn vào phiên: tự cuộn xuống cuối, dòng "đang làm" không bị
   khung soạn tin che; cuộn lên đọc thì không bị kéo xuống khi có tin mới.
 - Phiên dài: mở ra chỉ vẽ 30 tin cuối; cuộn gần đầu thì hiện thêm, chỗ đang đọc không nhảy;
