@@ -4097,6 +4097,18 @@ function SessionSheet(props: {
       sheet.scrollTop = sheet.scrollHeight - sheet.clientHeight - place.fromEnd;
   }, [hasMessages, placeKey]);
   const visible = rest.slice(-shown);
+  // The run's end sits where it happened: messages sent after it come below the bar.
+  const doneAt = task.status === "done" && task.completedAt !== null ? task.completedAt : null;
+  const doneIndex =
+    messages === null || doneAt === null
+      ? -1
+      : visible.findLastIndex((message) => message.createdAt <= doneAt) + 1;
+  const doneBar = (
+    <p className="donebar">
+      <Icon name="check" size={18} />
+      Xong {ago(task.completedAt)} · thư ký đã đọc và báo bạn
+    </p>
+  );
   const hidden = rest.length - visible.length;
   // How far the reader was from the bottom before older messages were drawn above them.
   const keepRef = useRef<number | null>(null);
@@ -4192,39 +4204,43 @@ function SessionSheet(props: {
         </>
       ) : null}
       {hidden > 0 ? <p className="origin">Cuộn lên để xem tin cũ hơn</p> : null}
-      {visible.map((message) =>
-        message.resumes !== undefined ? (
-          <p key={message.id} className="origin">
-            <Icon name="refresh" size={15} />
-            {message.resumes === 1
-              ? "Lượt chạy bị ngắt, hệ thống tự chạy tiếp"
-              : `Lượt chạy bị ngắt ${message.resumes} lần, hệ thống tự chạy tiếp`}
-          </p>
-        ) : message.role === "assistant" ? (
-          <Fragment key={message.id}>
-            <div className="ai">
-              <div className="rt-body">
-                <RichText text={message.text} />
+      {visible.map((message, index) => (
+        <Fragment key={message.id}>
+          {index === doneIndex ? doneBar : null}
+          {message.resumes !== undefined ? (
+            <p key={message.id} className="origin">
+              <Icon name="refresh" size={15} />
+              {message.resumes === 1
+                ? "Lượt chạy bị ngắt, hệ thống tự chạy tiếp"
+                : `Lượt chạy bị ngắt ${message.resumes} lần, hệ thống tự chạy tiếp`}
+            </p>
+          ) : message.role === "assistant" ? (
+            <Fragment key={message.id}>
+              <div className="ai">
+                <div className="rt-body">
+                  <RichText text={message.text} />
+                </div>
               </div>
-            </div>
-            <MessageTime at={Date.parse(message.createdAt)} copy={message.text} />
-          </Fragment>
-        ) : message.fromAgent ? (
-          <p key={message.id} className="origin">
-            <Icon name="reply" size={15} />
-            Thư ký nhắn thêm: {message.text.slice(0, 140)}
-          </p>
-        ) : (
-          <Fragment key={message.id}>
-            <UserBubble
-              text={message.text}
-              attachments={message.attachments}
-              connection={props.connection}
-            />
-            <MessageTime at={Date.parse(message.createdAt)} mine copy={message.text} />
-          </Fragment>
-        ),
-      )}
+              <MessageTime at={Date.parse(message.createdAt)} copy={message.text} />
+            </Fragment>
+          ) : message.fromAgent ? (
+            <p key={message.id} className="origin">
+              <Icon name="reply" size={15} />
+              Thư ký nhắn thêm: {message.text.slice(0, 140)}
+            </p>
+          ) : (
+            <Fragment key={message.id}>
+              <UserBubble
+                text={message.text}
+                attachments={message.attachments}
+                connection={props.connection}
+              />
+              <MessageTime at={Date.parse(message.createdAt)} mine copy={message.text} />
+            </Fragment>
+          )}
+        </Fragment>
+      ))}
+      {doneIndex === visible.length ? doneBar : null}
       {pending
         .filter((item) => !item.queued)
         .map((item) => (
@@ -4289,12 +4305,6 @@ function SessionSheet(props: {
         <p className="donebar">
           <Icon name="reply" size={18} />
           {`${providerName(task.provider)} đang chờ bạn trả lời`}
-        </p>
-      ) : null}
-      {messages !== null && task.status === "done" ? (
-        <p className="donebar">
-          <Icon name="check" size={18} />
-          Xong {ago(task.completedAt)} · thư ký đã đọc và báo bạn
         </p>
       ) : null}
       {messages !== null && task.status === "failed" ? (

@@ -88,6 +88,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   mất và agent không nhận. Lượt xong thì tin rời hàng, hiện như tin thường.
 - Mở từ chat hoặc tab Phiên; mạng lỗi thì báo và có Thử lại, không kẹt "Đang tải…".
 - Dòng "đang làm" / "Xong" chỉ hiện khi tin đã tải.
+- Thanh "Xong" nằm ngay sau tin cuối của lượt đó; tin bạn gửi sau khi xong (kể cả tin đang gửi) hiện bên dưới thanh.
 - Mở phiên có nhiều ảnh/video, hoặc nhắn vào phiên: tự cuộn xuống cuối, dòng "đang làm" không bị
   khung soạn tin che; cuộn lên đọc thì không bị kéo xuống khi có tin mới.
 - Phiên dài: mở ra chỉ vẽ 30 tin cuối; cuộn gần đầu thì hiện thêm, chỗ đang đọc không nhảy;
