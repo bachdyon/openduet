@@ -59,6 +59,8 @@ export interface DuetConnection {
   readonly cancelQueued: (threadId: string, runId: string) => Promise<void>;
   /** Interrupts the run going on in a session. */
   readonly stop: (threadId: string, runId: string) => Promise<void>;
+  /** Opens a hidden side chat on a session; resolves its thread id. */
+  readonly forkSideChat: (sourceThreadId: string) => Promise<string>;
   /** Gives a session a name of the user's own. */
   readonly rename: (threadId: string, title: string) => Promise<void>;
   /** Stores a file on the server, ready to go with a message. */
@@ -372,6 +374,21 @@ export function connect(
         threadId: ThreadId.make(target),
         title,
       }),
+    forkSideChat: async (source) => {
+      const target = `duet-aside:${newId()}`;
+      await dispatch({
+        type: "thread.fork",
+        commandId: CommandId.make(`duet:${newId()}`),
+        createdBy: "user",
+        creationSource: "web",
+        sourceThreadId: ThreadId.make(source),
+        targetThreadId: ThreadId.make(target),
+        sourcePoint: { type: "latest_stable" },
+        sideChat: true,
+        title: "Hỏi riêng",
+      });
+      return target;
+    },
     stop: (target, runId) =>
       dispatch({
         type: "run.interrupt",

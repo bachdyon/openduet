@@ -82,6 +82,7 @@ export interface DuetTask {
   readonly stuck: boolean;
   /** The run going on now, so the app can offer Stop. */
   readonly runId: string | null;
+  readonly sideChats: ReadonlyArray<string>;
   /** Commands its turn left running in the background; the session counts as working till they end. */
   readonly background: number;
   readonly startedAt: string | null;
@@ -163,6 +164,7 @@ const TrackedJson = Schema.Array(
     parent: Schema.optionalKey(Schema.String),
     followUps: Schema.optionalKey(Schema.Array(Schema.Number)),
     directToldAt: Schema.optionalKey(Schema.Number),
+    sideChats: Schema.optionalKey(Schema.Array(Schema.String)),
   }),
 );
 
@@ -179,6 +181,8 @@ interface Tracked {
   directToldAt: number;
   lastActivityAt: number;
   stuckNotified: boolean;
+  /** Hidden forks the user opened to ask about the session without steering it, oldest first. */
+  sideChats: Array<ThreadId>;
 }
 
 /** A message the launch itself carries can update for a while; later ones are new work. */
@@ -244,6 +248,7 @@ const make = Effect.gen(function* () {
         directToldAt: entry.directToldAt ?? 0,
         lastActivityAt: startedAt,
         stuckNotified: false,
+        sideChats: (entry.sideChats ?? []).map((id) => ThreadId.make(id)),
       },
     ]),
   );
@@ -255,6 +260,7 @@ const make = Effect.gen(function* () {
         parent: entry.parent,
         followUps: entry.followUps,
         directToldAt: entry.directToldAt,
+        ...(entry.sideChats.length === 0 ? {} : { sideChats: entry.sideChats }),
       })),
     ),
   ).pipe(
@@ -598,8 +604,19 @@ const make = Effect.gen(function* () {
         directToldAt: 0,
         lastActivityAt: now,
         stuckNotified: false,
+        sideChats: [],
       });
       yield* saveTracked;
+      return;
+    }
+    // A side chat is the user's own aside: it is listed with its session and never reported.
+    if (event.type === "thread.created" && event.payload.lineage.sideChat === true) {
+      const parentId = event.payload.lineage.parentThreadId;
+      const owner = parentId === null ? undefined : tracked.get(parentId);
+      if (owner !== undefined && !owner.sideChats.includes(event.threadId)) {
+        owner.sideChats.push(event.threadId);
+        yield* saveTracked;
+      }
       return;
     }
     if (isConductorThread(event.threadId)) {
@@ -958,6 +975,7 @@ const make = Effect.gen(function* () {
                     : "stopped",
         stuck: active && isStuck(threadId),
         runId: shell.activeRunId ?? null,
+        sideChats: entry.sideChats,
         background,
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
@@ -976,7 +994,11 @@ const make = Effect.gen(function* () {
 
   const taskMessages = Effect.fn("DuetHeartbeat.taskMessages")(
     function* (threadId: ThreadId) {
-      if (!tracked.has(threadId)) return null;
+      if (
+        !tracked.has(threadId) &&
+        ![...tracked.values()].some((task) => task.sideChats.includes(threadId))
+      )
+        return null;
       const { messages, runs } = yield* threads.getThreadRecords(threadId, ["messages", "runs"]);
       const queued = new Map(
         runs.flatMap((run) => (run.status === "queued" ? [[run.userMessageId, run.id]] : [])),

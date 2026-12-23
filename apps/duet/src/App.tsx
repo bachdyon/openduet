@@ -4015,6 +4015,7 @@ function SessionSheet(props: {
   // The new name shows at once; the list catches up when it is read again.
   const [renamed, setRenamed] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  const [aside, setAside] = useState(false);
   const title = renamed ?? task.title;
   const saveName = () => {
     const next = naming?.trim() ?? "";
@@ -4125,6 +4126,16 @@ function SessionSheet(props: {
   useEffect(() => {
     if (contentKey !== "" && stickRef.current) toEnd(sheetRef.current);
   }, [contentKey]);
+  if (aside)
+    return (
+      <SideChat
+        task={task}
+        title={title}
+        connection={props.connection}
+        onBack={() => setAside(false)}
+        onSent={props.onSent}
+      />
+    );
   return (
     <section
       ref={sheetRef}
@@ -4181,6 +4192,15 @@ function SessionSheet(props: {
             <span className="muted">· {task.projectTitle}</span>
           </small>
         </span>
+        <button
+          type="button"
+          className="aside-btn"
+          aria-label="Hỏi riêng về phiên này"
+          onClick={() => setAside(true)}
+        >
+          <Icon name="chat" size={17} />
+          Hỏi riêng
+        </button>
       </header>
       {failed ? (
         <p className="empty">
@@ -4370,6 +4390,161 @@ function SessionSheet(props: {
               );
           }}
           onUpload={props.connection?.upload}
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * A side chat: a hidden fork of the session that answers questions about it without steering
+ * it. The fork sees the whole session up to when it opened; the session never sees the aside.
+ */
+function SideChat(props: {
+  readonly task: DuetTask;
+  readonly title: string;
+  readonly connection: DuetConnection | null;
+  readonly onBack: () => void;
+  readonly onSent: () => void;
+}) {
+  const { task } = props;
+  const [threadId, setThreadId] = useState<string | null>(() => task.sideChats?.at(-1) ?? null);
+  const [messages, setMessages] = useState<ReadonlyArray<DuetTaskMessage> | null>(() =>
+    threadId === null ? [] : (seenMessages.get(threadId) ?? null),
+  );
+  const [pending, setPending] = useState<
+    ReadonlyArray<{ readonly id: string; readonly text: string }>
+  >([]);
+  const [draft, setDraft] = useState(() => takeDraft(`aside:${task.threadId}`));
+  const sheetRef = useRef<HTMLElement>(null);
+  const last = messages?.at(-1);
+  const busy =
+    pending.length > 0 || (last !== undefined && (last.role === "user" || last.streaming === true));
+  // Reads the aside again every few seconds while an answer is on its way.
+  useEffect(() => {
+    if (threadId === null) return;
+    let stopped = false;
+    const load = () =>
+      void fetchTaskMessages(threadId).then(
+        (next) => {
+          if (stopped || next === null) return;
+          seenMessages.set(threadId, next);
+          setMessages(next);
+          const sent = new Set(next.map((message) => message.text));
+          setPending((current) => current.filter((item) => !sent.has(item.text)));
+        },
+        () => undefined,
+      );
+    load();
+    if (!busy) return () => void (stopped = true);
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
+    const timer = setInterval(load, 3_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [threadId, busy]);
+  const contentKey = `${messages?.length}:${last?.id}:${last?.text.length}:${pending.length}`;
+  useEffect(() => {
+    if (contentKey !== "") toEnd(sheetRef.current);
+  }, [contentKey]);
+  const shown = (messages ?? []).filter(
+    (message) => message.role === "assistant" || !message.fromAgent,
+  );
+  return (
+    <section ref={sheetRef} className="sheet session" aria-label={`Hỏi riêng: ${props.title}`}>
+      <header className="detail-head">
+        <button type="button" className="icon-btn" aria-label="Về phiên" onClick={props.onBack}>
+          <Icon name="back" />
+        </button>
+        <span className="grow">
+          <b className="ellipsis">Hỏi riêng</b>
+          <small>
+            <ProviderMark provider={task.provider} variant="inline" />
+            <span className="muted ellipsis">về {props.title}</span>
+          </small>
+        </span>
+        {threadId !== null ? (
+          <button
+            type="button"
+            className="aside-btn"
+            aria-label="Mở lượt hỏi riêng mới"
+            disabled={busy}
+            onClick={() => {
+              setThreadId(null);
+              setMessages([]);
+            }}
+          >
+            <Icon name="plus" size={17} />
+            Mới
+          </button>
+        ) : null}
+      </header>
+      {messages === null ? <p className="empty">Đang tải…</p> : null}
+      {messages !== null && shown.length === 0 && pending.length === 0 ? (
+        <p className="aside-empty">
+          {`Hỏi ${providerName(task.provider)} về phiên này mà không làm gián đoạn nó. ${providerName(task.provider)} thấy cả phiên đến lúc bạn hỏi; phiên chính không thấy gì ở đây.`}
+        </p>
+      ) : null}
+      {shown.map((message) =>
+        message.role === "assistant" ? (
+          <Fragment key={message.id}>
+            <div className="ai">
+              <div className="rt-body">
+                <RichText text={message.text} />
+              </div>
+            </div>
+            <MessageTime at={Date.parse(message.createdAt)} copy={message.text} />
+          </Fragment>
+        ) : (
+          <Fragment key={message.id}>
+            <UserBubble
+              text={message.text}
+              attachments={message.attachments}
+              connection={props.connection}
+            />
+            <MessageTime at={Date.parse(message.createdAt)} mine copy={message.text} />
+          </Fragment>
+        ),
+      )}
+      {pending.map((item) => (
+        <UserBubble key={item.id} text={item.text} attachments={[]} connection={props.connection} />
+      ))}
+      {busy && last?.streaming !== true ? (
+        <div className="running static">
+          <Spark />
+          <span className="grow">{`${providerName(task.provider)} đang trả lời`}</span>
+        </div>
+      ) : null}
+      <div className="sheet-foot">
+        <Composer
+          note="Hỏi riêng: không gửi vào phiên chính, không qua thư ký."
+          draftKey={`aside:${task.threadId}`}
+          context={speechContext(`Hỏi riêng về phiên: ${props.title}`, messages ?? [])}
+          draft={draft}
+          setDraft={setDraft}
+          placeholder={`Hỏi ${providerName(task.provider)} về phiên này`}
+          disabled={props.connection === null || busy}
+          onSend={async (text) => {
+            const { connection } = props;
+            if (connection === null) throw new Error("Chưa kết nối");
+            // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- a local React key, outside an Effect runtime
+            const id = crypto.randomUUID();
+            setPending((current) => [...current, { id, text }]);
+            try {
+              let target = threadId;
+              if (target === null) {
+                target = await connection.forkSideChat(task.threadId);
+                seenMessages.set(target, []);
+                setThreadId(target);
+                props.onSent();
+              }
+              await connection.send(text, "now", target);
+            } catch (cause) {
+              setPending((current) => current.filter((item) => item.id !== id));
+              throw cause;
+            }
+          }}
         />
       </div>
     </section>

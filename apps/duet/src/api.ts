@@ -15,6 +15,8 @@ export interface DuetTask {
   readonly stuck: boolean;
   /** The run going on now, for Stop; absent from older servers. */
   readonly runId?: string | null;
+  /** Side chats opened on this session, oldest first. */
+  readonly sideChats?: ReadonlyArray<string>;
   /** Commands left running in the background after its turn; absent from older servers. */
   readonly background?: number;
   readonly startedAt: string | null;
