@@ -3888,19 +3888,21 @@ function AgentSessionSheet(props: {
   }, [turns]);
   return (
     <section ref={sheetRef} className="sheet session" aria-label={session.title}>
-      <header className="detail-head">
-        <button type="button" className="icon-btn" aria-label="Quay lại" onClick={props.onBack}>
+      <header className="top">
+        <button type="button" className="fab" aria-label="Quay lại" onClick={props.onBack}>
           <Icon name="back" />
         </button>
-        <span className="grow">
-          <b className="ellipsis">{session.title}</b>
-          <small>
-            <span>{AGENT_LABEL[session.agent]}</span>
-            <span className="muted">
-              · {folderName(session.root)} · {agoAt(session.lastAt)}
-            </span>
-          </small>
-        </span>
+        <div className="pill">
+          <span className="tile tone-sky">
+            <Icon name="code" size={18} />
+          </span>
+          <span className="grow">
+            <b>{session.title}</b>
+            <small>
+              {AGENT_LABEL[session.agent]} · {folderName(session.root)} · {agoAt(session.lastAt)}
+            </small>
+          </span>
+        </div>
       </header>
       {failed ? (
         <p className="empty">
@@ -4157,50 +4159,54 @@ function SessionSheet(props: {
         }
       }}
     >
-      <header className="detail-head">
-        <button type="button" className="icon-btn" aria-label="Quay lại" onClick={props.onBack}>
+      <header className="top">
+        <button type="button" className="fab" aria-label="Quay lại" onClick={props.onBack}>
           <Icon name="back" />
         </button>
-        <span className="grow">
-          {naming === null ? (
-            <button
-              type="button"
-              className="title-edit"
-              aria-label={`Đổi tên phiên ${title}`}
-              onClick={() => setNaming(title)}
-            >
-              <b className="ellipsis">{title}</b>
-              <Icon name="pencil" size={15} />
-            </button>
-          ) : (
-            <input
-              className="title-input"
-              value={naming}
-              aria-label="Tên phiên"
-              autoFocus
-              enterKeyHint="done"
-              onChange={(event) => setNaming(event.target.value)}
-              onBlur={saveName}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) saveName();
-                if (event.key === "Escape") setNaming(null);
-              }}
-            />
-          )}
-          <small>
-            <ProviderMark provider={task.provider} variant="inline" />
-            <span className={`tone-text-${taskTone(task)}`}>{taskLabel(task)}</span>
-            <span className="muted">· {task.projectTitle}</span>
-          </small>
-        </span>
+        <div className="pill">
+          <span className="tile tone-sky">
+            {task.status === "running" ? <Spark /> : <Icon name="code" size={18} />}
+            <ProviderMark provider={task.provider} variant="badge" />
+          </span>
+          <span className="grow">
+            {naming === null ? (
+              <button
+                type="button"
+                className="title-edit"
+                aria-label={`Đổi tên phiên ${title}`}
+                onClick={() => setNaming(title)}
+              >
+                <b>{title}</b>
+                <Icon name="pencil" size={14} />
+              </button>
+            ) : (
+              <input
+                className="title-input"
+                value={naming}
+                aria-label="Tên phiên"
+                autoFocus
+                enterKeyHint="done"
+                onChange={(event) => setNaming(event.target.value)}
+                onBlur={saveName}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) saveName();
+                  if (event.key === "Escape") setNaming(null);
+                }}
+              />
+            )}
+            <small>
+              <span className={`tone-text-${taskTone(task)}`}>{taskLabel(task)}</span> ·{" "}
+              {task.projectTitle}
+            </small>
+          </span>
+        </div>
         <button
           type="button"
-          className="aside-btn"
+          className="fab"
           aria-label="Hỏi riêng về phiên này"
           onClick={() => setAside(true)}
         >
-          <Icon name="chat" size={17} />
-          Hỏi riêng
+          <Icon name="chat" />
         </button>
       </header>
       {failed ? (
@@ -4461,21 +4467,24 @@ function SideChat(props: {
   );
   return (
     <section ref={sheetRef} className="sheet session" aria-label={`Hỏi riêng: ${props.title}`}>
-      <header className="detail-head">
-        <button type="button" className="icon-btn" aria-label="Về phiên" onClick={props.onBack}>
+      <header className="top">
+        <button type="button" className="fab" aria-label="Về phiên" onClick={props.onBack}>
           <Icon name="back" />
         </button>
-        <span className="grow">
-          <b className="ellipsis">Hỏi riêng</b>
-          <small>
-            <ProviderMark provider={task.provider} variant="inline" />
-            <span className="muted ellipsis">về {props.title}</span>
-          </small>
-        </span>
+        <div className="pill">
+          <span className="tile tone-sky">
+            <Icon name="chat" size={18} />
+            <ProviderMark provider={task.provider} variant="badge" />
+          </span>
+          <span className="grow">
+            <b>Hỏi riêng</b>
+            <small>về {props.title}</small>
+          </span>
+        </div>
         {threadId !== null ? (
           <button
             type="button"
-            className="aside-btn"
+            className="fab"
             aria-label="Mở lượt hỏi riêng mới"
             disabled={busy}
             onClick={() => {
@@ -4484,8 +4493,7 @@ function SideChat(props: {
               setRunId(null);
             }}
           >
-            <Icon name="plus" size={17} />
-            Mới
+            <Icon name="plus" />
           </button>
         ) : null}
       </header>

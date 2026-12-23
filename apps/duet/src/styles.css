@@ -832,27 +832,17 @@ code {
 .sheet > div {
   max-width: calc(2 * var(--col));
 }
-.detail-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--bg);
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 8px 12px 10px 6px;
-  border-bottom: 1px solid #e6e2db;
+/* A sheet already keeps clear of the notch; its top bar only adds the bar's own gap. */
+.sheet > .top {
+  padding-top: 12px;
 }
-.detail-head .grow {
-  padding-top: 3px;
-}
-.detail-head b {
-  display: block;
-  font-size: 16.5px;
-  font-weight: 600;
+.fab:disabled {
+  opacity: 0.5;
 }
 .title-edit {
   display: flex;
+  color: inherit;
+  text-align: left;
   align-items: center;
   gap: 6px;
   max-width: 100%;
@@ -866,35 +856,14 @@ code {
   display: block;
   width: 100%;
   font: inherit;
-  font-size: 16.5px;
+  font-size: 15.5px;
   font-weight: 600;
-  padding: 2px 8px;
-  margin: -3px 0 1px -8px;
+  padding: 0 8px;
+  margin: 0 0 1px -8px;
   border: 1px solid var(--line2);
   border-radius: 10px;
   background: var(--card);
   color: var(--ink);
-}
-.aside-btn {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 4px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-}
-.aside-btn:active {
-  background: #ece9e3;
-}
-.aside-btn:disabled {
-  opacity: 0.5;
 }
 .aside-empty {
   margin: 22vh 32px 0;
@@ -902,13 +871,6 @@ code {
   color: var(--ink2);
   font-size: 15px;
   line-height: 1.5;
-}
-.detail-head small {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  white-space: nowrap;
 }
 .origin {
   margin: 14px 18px 6px;
