@@ -1058,6 +1058,7 @@ export function App() {
           </span>
           <span className="grow">Kênh mới</span>
         </button>
+        <DrawerUsage open={drawer || wide} />
       </nav>
     </div>
   );
@@ -3609,7 +3610,41 @@ function resetText(resetsAt: string | null, now: number): string | null {
   return `làm mới ${WEEKDAYS[at.getDay()]} ${at.getDate()}/${at.getMonth() + 1} ${time}`;
 }
 
-function UsageBars(props: { readonly usage: DuetUsage; readonly driver: string }) {
+const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
+
+function UsageRing(props: { readonly used: number; readonly size: number }) {
+  const stroke = props.size / 7;
+  const radius = (props.size - stroke) / 2;
+  const length = 2 * Math.PI * radius;
+  const fill = (Math.min(100, Math.max(0, props.used)) / 100) * length;
+  return (
+    <svg
+      className={`ring ${usageTone(props.used)}`}
+      width={props.size}
+      height={props.size}
+      viewBox={`0 0 ${props.size} ${props.size}`}
+      aria-hidden="true"
+    >
+      <circle cx={props.size / 2} cy={props.size / 2} r={radius} strokeWidth={stroke} />
+      <circle
+        cx={props.size / 2}
+        cy={props.size / 2}
+        r={radius}
+        strokeWidth={stroke}
+        strokeDasharray={`${fill} ${length}`}
+        transform={`rotate(-90 ${props.size / 2} ${props.size / 2})`}
+      />
+    </svg>
+  );
+}
+
+/** Claude leaves the 5-hour window out until a message opens it. */
+const noSessionText = (driver: string) =>
+  driver === "claudeAgent"
+    ? "5 giờ: chưa dùng trong khung này"
+    : "5 giờ: chưa báo số cho khung này";
+
+function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   if (props.usage.needsAccess) {
     return (
@@ -3620,39 +3655,99 @@ function UsageBars(props: { readonly usage: DuetUsage; readonly driver: string }
   const noSession = !props.usage.windows.some((window) => window.kind === "session");
   return (
     <span className="usage">
-      {noSession ? (
-        <span className="usage-reset">
-          {/* Claude leaves the 5-hour window out until a message opens it. */}
-          {props.driver === "claudeAgent"
-            ? "5 giờ: chưa dùng trong khung này"
-            : "5 giờ: chưa báo số cho khung này"}
-        </span>
-      ) : null}
+      {noSession ? <span className="usage-reset">{noSessionText(props.driver)}</span> : null}
       {props.usage.windows.map((window) => {
         const used = Math.round(window.usedPercent);
-        const tone = used >= 90 ? "bad" : used >= 70 ? "warn" : "ok";
         const reset = resetText(window.resetsAt, now);
         return (
-          <span key={window.label + window.kind} className="usage-line">
-            <span className="usage-head">
-              <span>{windowName(window)}</span>
-              <b className={`usage-pct ${tone}`}>Đã dùng {used}%</b>
+          <span
+            key={window.label + window.kind}
+            className="usage-line"
+            role="meter"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={used}
+            aria-label={`${windowName(window)}: đã dùng ${used}%`}
+          >
+            <UsageRing used={used} size={26} />
+            <span className="grow">
+              <span className="usage-head">
+                <span>{windowName(window)}</span>
+                <b className={`usage-pct ${usageTone(used)}`}>Đã dùng {used}%</b>
+              </span>
+              {reset ? <span className="usage-reset">{reset}</span> : null}
             </span>
-            <span
-              className="usage-bar"
-              role="meter"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={used}
-              aria-label={`${windowName(window)}: đã dùng ${used}%`}
-            >
-              <span className={tone} style={{ width: `${Math.min(100, Math.max(used, 2))}%` }} />
-            </span>
-            {reset ? <span className="usage-reset">{reset}</span> : null}
           </span>
         );
       })}
     </span>
+  );
+}
+
+/** Rings at the foot of the channel list; tapping one says what it counts. */
+function DrawerUsage(props: { readonly open: boolean }) {
+  const now = useSyncExternalStore(onMinute, readMinute);
+  const [providers, setProviders] = useState<ReadonlyArray<DuetProvider>>([]);
+  const [tip, setTip] = useState<string | null>(null);
+  useEffect(() => {
+    // Read again each time the list opens; a narrow drawer stays mounted while shut.
+    if (!props.open) return;
+    let stopped = false;
+    void fetchProviders(true).then((next) => {
+      if (!stopped && next.length > 0) setProviders(next);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [props.open]);
+  const shown = providers.filter(
+    (provider) =>
+      provider.usage && !provider.usage.needsAccess && provider.usage.windows.length > 0,
+  );
+  if (shown.length === 0) return null;
+  const tipText = (() => {
+    for (const provider of shown) {
+      for (const window of provider.usage!.windows) {
+        if (`${provider.driver}:${window.label}` !== tip) continue;
+        const reset = resetText(window.resetsAt, now);
+        return `${providerName(provider.driver)} · ${windowName(window)}: đã dùng ${Math.round(window.usedPercent)}%${reset ? ` · ${reset}` : ""}`;
+      }
+    }
+    return null;
+  })();
+  return (
+    <div className="drawer-usage">
+      <p className="drawer-usage-title">Mức dùng</p>
+      {shown.map((provider) => (
+        <div key={provider.driver + provider.name} className="drawer-usage-row">
+          <ProviderMark provider={provider.driver} variant="inline" />
+          {provider.usage!.windows.map((window) => {
+            const key = `${provider.driver}:${window.label}`;
+            const used = Math.round(window.usedPercent);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`drawer-ring${tip === key ? " on" : ""}`}
+                aria-label={`${providerName(provider.driver)} ${windowName(window)}: đã dùng ${used}%`}
+                onClick={() => setTip((current) => (current === key ? null : key))}
+              >
+                <UsageRing used={used} size={22} />
+                <span>
+                  <b>{used}%</b>
+                  <small>{windowName(window)}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      {tipText ? (
+        <p className="drawer-usage-tip" role="status">
+          {tipText}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -3706,7 +3801,7 @@ function MachineView(props: {
                   {PROVIDER_STATUS[provider.status]}
                 </small>
                 {provider.usage ? (
-                  <UsageBars usage={provider.usage} driver={provider.driver} />
+                  <UsageList usage={provider.usage} driver={provider.driver} />
                 ) : null}
               </span>
             </div>

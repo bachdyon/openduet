@@ -1002,8 +1002,13 @@ code {
   background: #ece9e4;
   transform: translateX(-102%);
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-  padding: calc(18px + env(safe-area-inset-top)) 0 20px;
+  padding: calc(18px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom));
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.drawer > * {
+  flex-shrink: 0;
 }
 .drawer.open {
   transform: none;
@@ -2744,8 +2749,9 @@ a.row {
   margin-top: 10px;
 }
 .usage-line {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .usage-head {
   display: flex;
@@ -2766,24 +2772,22 @@ a.row {
 .usage-pct.bad {
   color: var(--bad);
 }
-.usage-bar {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
-  background: #ece8e1;
-  overflow: hidden;
+.ring {
+  flex: none;
+  fill: none;
 }
-.usage-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--sage);
+.ring circle:first-child {
+  stroke: #e4dfd7;
 }
-.usage-bar > .warn {
-  background: var(--amber);
+.ring circle + circle {
+  stroke: var(--sage);
+  stroke-linecap: round;
 }
-.usage-bar > .bad {
-  background: var(--bad);
+.ring.warn circle + circle {
+  stroke: var(--amber);
+}
+.ring.bad circle + circle {
+  stroke: var(--bad);
 }
 .usage-reset,
 .usage-note {
@@ -2793,4 +2797,54 @@ a.row {
 }
 .usage-note {
   margin-top: 6px;
+}
+.drawer-usage {
+  position: sticky;
+  bottom: calc(-14px - env(safe-area-inset-bottom));
+  margin: auto 0 calc(-14px - env(safe-area-inset-bottom));
+  padding: 12px 22px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid #dcd7cf;
+  background: #ece9e4;
+}
+.drawer-usage-title {
+  margin: 0 4px 8px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.drawer-usage-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+}
+.drawer-usage-row > :first-child {
+  width: 22px;
+  flex: none;
+}
+.drawer-ring {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  min-height: 40px;
+}
+.drawer-ring.on {
+  background: #dcd8d1;
+}
+.drawer-ring b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.drawer-ring small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+.drawer-usage-tip {
+  margin: 6px 4px 0;
+  font-size: 12.5px;
+  color: var(--ink2);
 }
