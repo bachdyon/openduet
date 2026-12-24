@@ -68,6 +68,15 @@ const QUIET_UNTIL_HOUR = 7;
 
 const ACTIVE = new Set(["preparing", "queued", "starting", "running", "waiting"]);
 
+/**
+ * What clients name and draw an agent by: its driver, except ACP agents, which share one driver
+ * and are told apart by their instance id (such as `qwen`).
+ */
+export const providerKey = (provider: {
+  readonly driver: string;
+  readonly instanceId: string;
+}): string => (provider.driver === "acpRegistry" ? provider.instanceId : provider.driver);
+
 export interface DuetTask {
   readonly threadId: ThreadId;
   /** The secretary session that launched it. */
@@ -903,7 +912,9 @@ const make = Effect.gen(function* () {
 
   const listTasks = Effect.gen(function* () {
     const providers = yield* providerRegistry.getProviders;
-    const driverOf = new Map(providers.map((provider) => [provider.instanceId, provider.driver]));
+    const driverOf = new Map(
+      providers.map((provider) => [provider.instanceId, providerKey(provider)]),
+    );
     const projectTitles = new Map<string, string>();
     const projectTitle = Effect.fn("DuetHeartbeat.projectTitle")(function* (projectId: ProjectId) {
       const known = projectTitles.get(projectId);

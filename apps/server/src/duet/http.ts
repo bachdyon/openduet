@@ -26,7 +26,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { DuetAgentWork } from "./AgentWork.ts";
 import { SaveChannelInput, DuetChannels } from "./Channels.ts";
 import { channelMemoryFile, channelThreadId, ensureChannelSession } from "./Conductor.ts";
-import { channelRole, DuetHeartbeat } from "./Heartbeat.ts";
+import { channelRole, DuetHeartbeat, providerKey } from "./Heartbeat.ts";
 import { DuetPush, PushSubscription } from "./Push.ts";
 
 // Same session as the web app (cookie, origin-checked by EnvironmentAuth), same scopes as its RPCs.
@@ -276,7 +276,7 @@ const machineRoute = HttpRouter.add(
           // The dev server's free replay agent is for UI checks, not a helper the user picks.
           .filter((provider) => provider.enabled && provider.instanceId !== "devReplay")
           .map((provider) => ({
-            driver: provider.driver,
+            driver: providerKey(provider),
             name: provider.displayName ?? provider.driver,
             status: provider.status,
             usage:
