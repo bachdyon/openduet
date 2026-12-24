@@ -3612,29 +3612,21 @@ function resetText(resetsAt: string | null, now: number): string | null {
 
 const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
 
-function UsageRing(props: { readonly used: number; readonly size: number }) {
-  const stroke = props.size / 7;
-  const radius = (props.size - stroke) / 2;
-  const length = 2 * Math.PI * radius;
-  const fill = (Math.min(100, Math.max(0, props.used)) / 100) * length;
+function UsageMeter(props: { readonly used: number; readonly label: string }) {
   return (
-    <svg
-      className={`ring ${usageTone(props.used)}`}
-      width={props.size}
-      height={props.size}
-      viewBox={`0 0 ${props.size} ${props.size}`}
-      aria-hidden="true"
+    <span
+      className="meter"
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={props.used}
+      aria-label={`${props.label}: đã dùng ${props.used}%`}
     >
-      <circle cx={props.size / 2} cy={props.size / 2} r={radius} strokeWidth={stroke} />
-      <circle
-        cx={props.size / 2}
-        cy={props.size / 2}
-        r={radius}
-        strokeWidth={stroke}
-        strokeDasharray={`${fill} ${length}`}
-        transform={`rotate(-90 ${props.size / 2} ${props.size / 2})`}
+      <span
+        className={usageTone(props.used)}
+        style={{ width: `${Math.min(100, Math.max(props.used, 0))}%` }}
       />
-    </svg>
+    </span>
   );
 }
 
@@ -3643,6 +3635,16 @@ const noSessionText = (driver: string) =>
   driver === "claudeAgent"
     ? "5 giờ: chưa dùng trong khung này"
     : "5 giờ: chưa báo số cho khung này";
+
+/** What a window means for the user now: out of turns, or how much is used and when it refills. */
+function windowLine(window: DuetUsage["windows"][number], now: number): string {
+  const name = windowName(window);
+  const reset = resetText(window.resetsAt, now);
+  if (window.usedPercent >= 100) {
+    return `Hết lượt ${name.toLowerCase()}${reset ? ` · ${reset.replace("làm mới", "mở lại")}` : ""}`;
+  }
+  return reset ? `${name} · ${reset}` : name;
+}
 
 function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }) {
   const now = useSyncExternalStore(onMinute, readMinute);
@@ -3655,40 +3657,28 @@ function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }
   const noSession = !props.usage.windows.some((window) => window.kind === "session");
   return (
     <span className="usage">
-      {noSession ? <span className="usage-reset">{noSessionText(props.driver)}</span> : null}
       {props.usage.windows.map((window) => {
         const used = Math.round(window.usedPercent);
-        const reset = resetText(window.resetsAt, now);
         return (
-          <span
-            key={window.label + window.kind}
-            className="usage-line"
-            role="meter"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={used}
-            aria-label={`${windowName(window)}: đã dùng ${used}%`}
-          >
-            <UsageRing used={used} size={26} />
-            <span className="grow">
-              <span className="usage-head">
-                <span>{windowName(window)}</span>
-                <b className={`usage-pct ${usageTone(used)}`}>Đã dùng {used}%</b>
-              </span>
-              {reset ? <span className="usage-reset">{reset}</span> : null}
+          <span key={window.label + window.kind} className="usage-line">
+            <span className="usage-head">
+              <span className="ellipsis">{windowLine(window, now)}</span>
+              <b className={`usage-pct ${usageTone(used)}`}>{used}%</b>
             </span>
+            <UsageMeter used={used} label={windowName(window)} />
           </span>
         );
       })}
+      {noSession ? <span className="usage-reset">{noSessionText(props.driver)}</span> : null}
     </span>
   );
 }
 
-/** Rings at the foot of the channel list; tapping one says what it counts. */
+/** The foot of the channel list: one line per agent for the limit closest to running out. */
 function DrawerUsage(props: { readonly open: boolean }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   const [providers, setProviders] = useState<ReadonlyArray<DuetProvider>>([]);
-  const [tip, setTip] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => {
     // Read again each time the list opens; a narrow drawer stays mounted while shut.
     if (!props.open) return;
@@ -3700,53 +3690,52 @@ function DrawerUsage(props: { readonly open: boolean }) {
       stopped = true;
     };
   }, [props.open]);
-  const shown = providers.filter(
-    (provider) =>
-      provider.usage && !provider.usage.needsAccess && provider.usage.windows.length > 0,
-  );
+  const shown = providers.flatMap((provider) => {
+    const windows = provider.usage?.needsAccess ? [] : (provider.usage?.windows ?? []);
+    const top = windows.toSorted((a, b) => b.usedPercent - a.usedPercent)[0];
+    return top === undefined ? [] : [{ provider, windows, top }];
+  });
   if (shown.length === 0) return null;
-  const tipText = (() => {
-    for (const provider of shown) {
-      for (const window of provider.usage!.windows) {
-        if (`${provider.driver}:${window.label}` !== tip) continue;
-        const reset = resetText(window.resetsAt, now);
-        return `${providerName(provider.driver)} · ${windowName(window)}: đã dùng ${Math.round(window.usedPercent)}%${reset ? ` · ${reset}` : ""}`;
-      }
-    }
-    return null;
-  })();
   return (
     <div className="drawer-usage">
-      <p className="drawer-usage-title">Mức dùng</p>
-      {shown.map((provider) => (
-        <div key={provider.driver + provider.name} className="drawer-usage-row">
-          <ProviderMark provider={provider.driver} variant="inline" />
-          {provider.usage!.windows.map((window) => {
-            const key = `${provider.driver}:${window.label}`;
-            const used = Math.round(window.usedPercent);
-            return (
-              <button
-                key={key}
-                type="button"
-                className={`drawer-ring${tip === key ? " on" : ""}`}
-                aria-label={`${providerName(provider.driver)} ${windowName(window)}: đã dùng ${used}%`}
-                onClick={() => setTip((current) => (current === key ? null : key))}
-              >
-                <UsageRing used={used} size={22} />
-                <span>
-                  <b>{used}%</b>
-                  <small>{windowName(window)}</small>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
-      {tipText ? (
-        <p className="drawer-usage-tip" role="status">
-          {tipText}
-        </p>
-      ) : null}
+      {shown.map(({ provider, windows, top }) => {
+        const key = provider.driver + provider.name;
+        const open = expanded === key;
+        const used = Math.round(top.usedPercent);
+        const others = windows.filter((window) => window !== top);
+        return (
+          <button
+            key={key}
+            type="button"
+            className="quota"
+            aria-expanded={open}
+            onClick={() => setExpanded(open ? null : key)}
+          >
+            <ProviderMark provider={provider.driver} variant="inline" />
+            <span className="grow">
+              <span className="quota-head">
+                <b>{providerName(provider.driver)}</b>
+                <b className={`usage-pct ${usageTone(used)}`}>{used}%</b>
+              </span>
+              <UsageMeter used={used} label={windowName(top)} />
+              <small className={used >= 100 ? "tone-text-bad" : undefined}>
+                {windowLine(top, now)}
+              </small>
+              {open
+                ? others.map((window) => (
+                    <small key={window.label + window.kind} className="quota-more">
+                      {windowLine(window, now)}
+                      <span>{Math.round(window.usedPercent)}%</span>
+                    </small>
+                  ))
+                : null}
+              {open && !windows.some((window) => window.kind === "session") ? (
+                <small className="quota-more">{noSessionText(provider.driver)}</small>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
