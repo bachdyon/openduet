@@ -141,10 +141,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Việc cần làm: mở ra đúng kênh đang chat; hai nhóm gập được "Quan trọng · N" và "Đang làm"; phiên xong mà thư ký chưa báo nằm ở Đang làm với "thư ký đang xem kết quả"; thư ký báo rồi thì lên Quan trọng kèm thẻ kết quả (video/ảnh/trang/tài liệu) từ lời báo; mở việc, bấm thẻ hoặc nhắn sau lời báo thì việc rời Việc (vẫn còn ở Phiên); việc giao cùng lượt thành dòng cha có dòng con; "Tất cả kênh" ghi tên kênh mỗi việc; ô tìm hiện danh sách phẳng; ô thêm việc.
 - Server khởi động lại giữa lúc thư ký đang chạy: trong vài phút log có "openduet re-sent unreported sub-session ends" và thư ký báo các phiên đã xong.
 - Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.
-- Máy, mục Trợ lý: dưới tên mỗi trợ lý là một bảng nhỏ, mỗi khung một dòng: tên khung (5 giờ, Tuần,
-  hoặc tên model như Fable), thanh khúc, "N%" hoặc "Hết", giờ làm mới ngắn ("T2 23:00"). Khung 5 giờ
-  không có số thì vẫn có dòng với "– chưa dùng"/"– không báo". Ở cỡ điện thoại mỗi khung vẫn một dòng,
-  ở màn rộng bảng không kéo dãn hết thẻ.
+- Máy, mục Trợ lý: hai thẻ trên một dòng (cả cỡ điện thoại), mỗi trợ lý một thẻ: logo, tên, trạng
+  thái, rồi từng khung (5 giờ, Tuần, hoặc tên model như Fable) với "N%" hoặc "Hết", thanh khúc và giờ
+  làm mới ngắn ("T2 23:00"). Khung 5 giờ không có số vẫn có dòng với "–" và "chưa dùng"/"không báo".
 - Kênh nằm cố định bên trái; thanh tab nằm dưới ô nhắn tin ở cột chat, rộng như trên điện thoại; không có nút ☰.
   Mở khung Phiên bên phải thì nút Phiên chỉ đậm icon và có chấm nhỏ, không tô nền; chỉ tab đang xem ở cột chat được tô.
 - Bấm Phiên hoặc mở một phiên: phiên hiện ở khung bên phải, chat và ô nhắn vẫn dùng được. Bấm Phiên lần nữa để đóng.

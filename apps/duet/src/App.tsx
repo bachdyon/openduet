@@ -3715,31 +3715,41 @@ function MachineView(props: {
           {props.status === "online" ? "Máy tính đang kết nối" : "Chưa kết nối được tới máy tính"}
         </p>
         <h2>Trợ lý</h2>
-        <div className="list">
-          {providers === null ? <p className="row muted">Đang tải…</p> : null}
-          {providers?.length === 0 ? (
+        {providers === null ? (
+          <div className="list">
+            <p className="row muted">Đang tải…</p>
+          </div>
+        ) : null}
+        {providers?.length === 0 ? (
+          <div className="list">
             <p className="row muted">Chưa có trợ lý nào. Cài Claude Code hoặc Codex trên máy.</p>
-          ) : null}
-          {providers?.map((provider) => (
-            <div key={provider.driver + provider.name} className="row agent">
-              <span className="tile tone-plain">
-                <ProviderMark provider={provider.driver} variant="inline" />
-              </span>
-              <span className="grow">
-                <b>{providerName(provider.driver)}</b>
-                <small>
-                  <span
-                    className={`led ${provider.status === "ready" ? "ok" : provider.status === "warning" ? "warn" : "bad"}`}
-                  />
-                  {PROVIDER_STATUS[provider.status]}
-                </small>
+          </div>
+        ) : null}
+        {providers !== null && providers.length > 0 ? (
+          <div className="agents">
+            {providers.map((provider) => (
+              <div key={provider.driver + provider.name} className="agent-card">
+                <span className="agent-top">
+                  <span className="tile tone-plain">
+                    <ProviderMark provider={provider.driver} variant="inline" />
+                  </span>
+                  <span className="grow">
+                    <b>{providerName(provider.driver)}</b>
+                    <small>
+                      <span
+                        className={`led ${provider.status === "ready" ? "ok" : provider.status === "warning" ? "warn" : "bad"}`}
+                      />
+                      {PROVIDER_STATUS[provider.status]}
+                    </small>
+                  </span>
+                </span>
                 {provider.usage ? (
                   <UsageList usage={provider.usage} driver={provider.driver} />
                 ) : null}
-              </span>
-            </div>
-          ))}
-        </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <h2>Thông báo</h2>
         <div className="list">
           <div className="row">
