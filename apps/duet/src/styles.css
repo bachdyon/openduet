@@ -2752,8 +2752,7 @@ a.row {
   display: grid;
   gap: 5px;
 }
-.usage-head,
-.quota-head {
+.usage-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -2777,23 +2776,23 @@ a.row {
   color: var(--bad);
 }
 .meter {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(40, 30, 20, 0.09);
-  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
 }
-.meter > span {
-  display: block;
-  height: 100%;
-  min-width: 4px;
+.meter > i {
+  flex: 1;
+  height: 8px;
   border-radius: 2px;
+  background: rgba(40, 30, 20, 0.1);
+}
+.meter > i.on {
   background: var(--sage);
 }
-.meter > .warn {
+.meter.warn > i.on {
   background: var(--amber);
 }
-.meter > .bad {
+.meter.bad > i.on {
   background: var(--bad);
 }
 .usage-reset,
@@ -2814,37 +2813,44 @@ a.row {
   background: #ece9e4;
 }
 .quota {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  display: grid;
+  gap: 3px;
   width: 100%;
-  padding: 9px 12px;
-  border-radius: 16px;
+  padding: 8px 12px;
+  border-radius: 14px;
   text-align: left;
 }
 .quota[aria-expanded="true"] {
   background: #e2ded7;
 }
-.quota > .mark {
-  margin-top: 1px;
-}
-.quota .grow {
+.quota-main {
   display: grid;
-  gap: 5px;
+  grid-template-columns: 22px 58px 1fr 40px;
+  align-items: center;
+  gap: 10px;
 }
-.quota-head b:first-child {
+.quota-main b {
   font-size: 14px;
   font-weight: 500;
-  color: var(--ink);
+}
+.quota-main .meter {
+  height: 10px;
+}
+.quota-main .meter > i {
+  height: 10px;
+}
+.quota .usage-pct {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .quota small {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  padding-left: 32px;
   font-size: 12px;
-  color: var(--ink2);
-}
-.quota small.quota-more {
   color: var(--ink3);
 }
 .quota small.tone-text-bad {

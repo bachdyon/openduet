@@ -142,10 +142,10 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Server khởi động lại giữa lúc thư ký đang chạy: trong vài phút log có "openduet re-sent unreported sub-session ends" và thư ký báo các phiên đã xong.
 - Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.
 - Máy, mục Trợ lý: mỗi khung (5 giờ, tuần, tuần riêng theo model như "Tuần · Fable") có một thanh
-  mảnh kèm "N%" và giờ làm mới; dùng hết thì ghi "Hết lượt … · mở lại …". Từ 70% vàng, từ 90% đỏ.
+  chia 10 khúc kèm "N%" và giờ làm mới; dùng hết thì ghi "Hết lượt … · mở lại …". Từ 70% vàng, từ 90% đỏ.
   Thiếu khung 5 giờ thì có một dòng ghi rõ.
-- Đáy sidebar: ghim dưới cùng (danh sách kênh dài vẫn cuộn phía trên), mỗi trợ lý một dòng với
-  khung gần hết nhất. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
+- Đáy sidebar: ghim dưới cùng (danh sách kênh dài vẫn cuộn phía trên), mỗi trợ lý một dòng (logo, tên,
+  thanh khúc, %) cho khung gần hết nhất; chỉ khi hết lượt mới có thêm dòng chữ đỏ. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
 
 ## Màn hình rộng (từ 1100px)
 

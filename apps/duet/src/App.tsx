@@ -3612,20 +3612,23 @@ function resetText(resetsAt: string | null, now: number): string | null {
 
 const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
 
+const METER_STEPS = Array.from({ length: 10 }, (_, step) => step);
+
 function UsageMeter(props: { readonly used: number; readonly label: string }) {
+  // A sliver of use still lights the first step, so 3% never reads as untouched.
+  const lit = props.used <= 0 ? 0 : Math.max(1, Math.round(props.used / 10));
   return (
     <span
-      className="meter"
+      className={`meter ${usageTone(props.used)}`}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={props.used}
       aria-label={`${props.label}: đã dùng ${props.used}%`}
     >
-      <span
-        className={usageTone(props.used)}
-        style={{ width: `${Math.min(100, Math.max(props.used, 0))}%` }}
-      />
+      {METER_STEPS.map((step) => (
+        <i key={step} className={step < lit ? "on" : undefined} />
+      ))}
     </span>
   );
 }
@@ -3702,7 +3705,7 @@ function DrawerUsage(props: { readonly open: boolean }) {
         const key = provider.driver + provider.name;
         const open = expanded === key;
         const used = Math.round(top.usedPercent);
-        const others = windows.filter((window) => window !== top);
+        const lines = open ? windows : used >= 100 ? [top] : [];
         return (
           <button
             key={key}
@@ -3711,28 +3714,24 @@ function DrawerUsage(props: { readonly open: boolean }) {
             aria-expanded={open}
             onClick={() => setExpanded(open ? null : key)}
           >
-            <ProviderMark provider={provider.driver} variant="inline" />
-            <span className="grow">
-              <span className="quota-head">
-                <b>{providerName(provider.driver)}</b>
-                <b className={`usage-pct ${usageTone(used)}`}>{used}%</b>
-              </span>
+            <span className="quota-main">
+              <ProviderMark provider={provider.driver} variant="inline" />
+              <b>{providerName(provider.driver)}</b>
               <UsageMeter used={used} label={windowName(top)} />
-              <small className={used >= 100 ? "tone-text-bad" : undefined}>
-                {windowLine(top, now)}
-              </small>
-              {open
-                ? others.map((window) => (
-                    <small key={window.label + window.kind} className="quota-more">
-                      {windowLine(window, now)}
-                      <span>{Math.round(window.usedPercent)}%</span>
-                    </small>
-                  ))
-                : null}
-              {open && !windows.some((window) => window.kind === "session") ? (
-                <small className="quota-more">{noSessionText(provider.driver)}</small>
-              ) : null}
+              <span className={`usage-pct ${usageTone(used)}`}>{used}%</span>
             </span>
+            {lines.map((window) => (
+              <small
+                key={window.label + window.kind}
+                className={window.usedPercent >= 100 ? "tone-text-bad" : undefined}
+              >
+                {windowLine(window, now)}
+                {open ? <span>{Math.round(window.usedPercent)}%</span> : null}
+              </small>
+            ))}
+            {open && !windows.some((window) => window.kind === "session") ? (
+              <small>{noSessionText(provider.driver)}</small>
+            ) : null}
           </button>
         );
       })}
