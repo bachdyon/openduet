@@ -141,9 +141,10 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Việc cần làm: mở ra đúng kênh đang chat; hai nhóm gập được "Quan trọng · N" và "Đang làm"; phiên xong mà thư ký chưa báo nằm ở Đang làm với "thư ký đang xem kết quả"; thư ký báo rồi thì lên Quan trọng kèm thẻ kết quả (video/ảnh/trang/tài liệu) từ lời báo; mở việc, bấm thẻ hoặc nhắn sau lời báo thì việc rời Việc (vẫn còn ở Phiên); việc giao cùng lượt thành dòng cha có dòng con; "Tất cả kênh" ghi tên kênh mỗi việc; ô tìm hiện danh sách phẳng; ô thêm việc.
 - Server khởi động lại giữa lúc thư ký đang chạy: trong vài phút log có "openduet re-sent unreported sub-session ends" và thư ký báo các phiên đã xong.
 - Máy: trợ lý, thông báo, giờ yên lặng và giờ bản tin khớp với server.
-- Máy, mục Trợ lý: mỗi khung (5 giờ, tuần, tuần riêng theo model như "Tuần · Fable") có một thanh
-  chia 10 khúc kèm "N%" và giờ làm mới; dùng hết thì ghi "Hết lượt … · mở lại …". Từ 70% vàng, từ 90% đỏ.
-  Thiếu khung 5 giờ thì có một dòng ghi rõ.
+- Máy, mục Trợ lý: dưới tên mỗi trợ lý là một bảng nhỏ, mỗi khung một dòng: tên khung (5 giờ, Tuần,
+  hoặc tên model như Fable), thanh khúc, "N%" hoặc "Hết", giờ làm mới ngắn ("T2 23:00"). Khung 5 giờ
+  không có số thì vẫn có dòng với "– chưa dùng"/"– không báo". Ở cỡ điện thoại mỗi khung vẫn một dòng,
+  ở màn rộng bảng không kéo dãn hết thẻ.
 - Đáy sidebar: ghim dưới cùng (danh sách kênh dài vẫn cuộn phía trên), mỗi trợ lý một dòng (logo, tên,
   thanh khúc mảnh, % hoặc "Hết") cho khung gần hết nhất, chữ nhỏ, không chiếm chỗ. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
 

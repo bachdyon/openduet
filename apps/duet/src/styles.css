@@ -2745,29 +2745,40 @@ a.row {
 }
 .usage {
   display: grid;
-  gap: 10px;
+  gap: 7px;
+  max-width: 380px;
   margin-top: 10px;
 }
 .usage-line {
   display: grid;
-  gap: 5px;
-}
-.usage-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  grid-template-columns: 40px minmax(36px, 1fr) 32px auto;
+  align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink2);
+}
+.usage-line.usage-none .meter > i {
+  background: rgba(40, 30, 20, 0.05);
+}
+.usage-when {
+  font-size: 12px;
+  color: var(--ink3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .row .usage-pct,
 .quota .usage-pct {
   display: inline;
   flex: none;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink);
+  text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.usage-line.usage-none .usage-pct {
+  color: var(--ink3);
 }
 .usage-pct.warn {
   color: var(--amber);
@@ -2862,4 +2873,7 @@ a.row {
 }
 .quota small.tone-text-bad {
   color: var(--bad);
+}
+.row.agent {
+  align-items: flex-start;
 }

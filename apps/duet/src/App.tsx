@@ -3607,7 +3607,9 @@ function resetText(resetsAt: string | null, now: number): string | null {
     return `làm mới sau ${Math.floor(minutes / 60)} giờ${rest > 0 ? ` ${rest} phút` : ""}`;
   }
   const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-  return `làm mới ${WEEKDAYS[at.getDay()]} ${at.getDate()}/${at.getMonth() + 1} ${time}`;
+  // Within a week the weekday alone names the day.
+  const date = minutes < 6 * 24 * 60 ? "" : ` ${at.getDate()}/${at.getMonth() + 1}`;
+  return `làm mới ${WEEKDAYS[at.getDay()]}${date} ${time}`;
 }
 
 const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
@@ -3649,6 +3651,14 @@ function windowLine(window: DuetUsage["windows"][number], now: number): string {
   return reset ? `${name} · ${reset}` : name;
 }
 
+/** A short refill time for a table cell: "sau 3 giờ 20 phút" or "T2 28/12 23:00". */
+function shortReset(window: DuetUsage["windows"][number], now: number): string {
+  const reset = resetText(window.resetsAt, now);
+  if (reset === null) return "";
+  const when = reset.replace(/^làm mới /, "");
+  return when;
+}
+
 function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   if (props.usage.needsAccess) {
@@ -3660,19 +3670,33 @@ function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }
   const noSession = !props.usage.windows.some((window) => window.kind === "session");
   return (
     <span className="usage">
+      {noSession ? (
+        <span className="usage-line usage-none">
+          <span>5 giờ</span>
+          <UsageMeter used={0} label="5 giờ" />
+          <b className="usage-pct">–</b>
+          <span className="usage-when">
+            {props.driver === "claudeAgent" ? "chưa dùng" : "không báo"}
+          </span>
+        </span>
+      ) : null}
       {props.usage.windows.map((window) => {
         const used = Math.round(window.usedPercent);
         return (
           <span key={window.label + window.kind} className="usage-line">
-            <span className="usage-head">
-              <span className="ellipsis">{windowLine(window, now)}</span>
-              <b className={`usage-pct ${usageTone(used)}`}>{used}%</b>
+            <span className="ellipsis">
+              {window.label === "Session" || window.label === "Weekly"
+                ? windowName(window)
+                : window.label}
             </span>
             <UsageMeter used={used} label={windowName(window)} />
+            <b className={`usage-pct ${usageTone(used)}`}>{used >= 100 ? "Hết" : `${used}%`}</b>
+            <span className={`usage-when${used >= 100 ? " tone-text-bad" : ""}`}>
+              {shortReset(window, now)}
+            </span>
           </span>
         );
       })}
-      {noSession ? <span className="usage-reset">{noSessionText(props.driver)}</span> : null}
     </span>
   );
 }
@@ -3778,7 +3802,7 @@ function MachineView(props: {
             <p className="row muted">Chưa có trợ lý nào. Cài Claude Code hoặc Codex trên máy.</p>
           ) : null}
           {providers?.map((provider) => (
-            <div key={provider.driver + provider.name} className="row">
+            <div key={provider.driver + provider.name} className="row agent">
               <span className="tile tone-plain">
                 <ProviderMark provider={provider.driver} variant="inline" />
               </span>
