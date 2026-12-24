@@ -1058,7 +1058,6 @@ export function App() {
           </span>
           <span className="grow">Kênh mới</span>
         </button>
-        <DrawerUsage open={drawer || wide} />
       </nav>
     </div>
   );
@@ -3635,22 +3634,6 @@ function UsageMeter(props: { readonly used: number; readonly label: string }) {
   );
 }
 
-/** Claude leaves the 5-hour window out until a message opens it. */
-const noSessionText = (driver: string) =>
-  driver === "claudeAgent"
-    ? "5 giờ: chưa dùng trong khung này"
-    : "5 giờ: chưa báo số cho khung này";
-
-/** What a window means for the user now: out of turns, or how much is used and when it refills. */
-function windowLine(window: DuetUsage["windows"][number], now: number): string {
-  const name = windowName(window);
-  const reset = resetText(window.resetsAt, now);
-  if (window.usedPercent >= 100) {
-    return `Hết lượt ${name.toLowerCase()}${reset ? ` · ${reset.replace("làm mới", "mở lại")}` : ""}`;
-  }
-  return reset ? `${name} · ${reset}` : name;
-}
-
 /** A short refill time for a table cell: "sau 3 giờ 20 phút" or "T2 28/12 23:00". */
 function shortReset(window: DuetUsage["windows"][number], now: number): string {
   const reset = resetText(window.resetsAt, now);
@@ -3698,70 +3681,6 @@ function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }
         );
       })}
     </span>
-  );
-}
-
-/** The foot of the channel list: one line per agent for the limit closest to running out. */
-function DrawerUsage(props: { readonly open: boolean }) {
-  const now = useSyncExternalStore(onMinute, readMinute);
-  const [providers, setProviders] = useState<ReadonlyArray<DuetProvider>>([]);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  useEffect(() => {
-    // Read again each time the list opens; a narrow drawer stays mounted while shut.
-    if (!props.open) return;
-    let stopped = false;
-    void fetchProviders(true).then((next) => {
-      if (!stopped && next.length > 0) setProviders(next);
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [props.open]);
-  const shown = providers.flatMap((provider) => {
-    const windows = provider.usage?.needsAccess ? [] : (provider.usage?.windows ?? []);
-    const top = windows.toSorted((a, b) => b.usedPercent - a.usedPercent)[0];
-    return top === undefined ? [] : [{ provider, windows, top }];
-  });
-  if (shown.length === 0) return null;
-  return (
-    <div className="drawer-usage">
-      {shown.map(({ provider, windows, top }) => {
-        const key = provider.driver + provider.name;
-        const open = expanded === key;
-        const used = Math.round(top.usedPercent);
-        const lines = open ? windows : [];
-        return (
-          <button
-            key={key}
-            type="button"
-            className="quota"
-            aria-expanded={open}
-            onClick={() => setExpanded(open ? null : key)}
-          >
-            <span className="quota-main">
-              <ProviderMark provider={provider.driver} variant="inline" />
-              <b>{providerName(provider.driver)}</b>
-              <UsageMeter used={used} label={windowName(top)} />
-              <span className={`usage-pct ${usageTone(used)}`}>
-                {used >= 100 ? "Hết" : `${used}%`}
-              </span>
-            </span>
-            {lines.map((window) => (
-              <small
-                key={window.label + window.kind}
-                className={window.usedPercent >= 100 ? "tone-text-bad" : undefined}
-              >
-                {windowLine(window, now)}
-                {open ? <span>{Math.round(window.usedPercent)}%</span> : null}
-              </small>
-            ))}
-            {open && !windows.some((window) => window.kind === "session") ? (
-              <small>{noSessionText(provider.driver)}</small>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

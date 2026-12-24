@@ -145,11 +145,6 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   hoặc tên model như Fable), thanh khúc, "N%" hoặc "Hết", giờ làm mới ngắn ("T2 23:00"). Khung 5 giờ
   không có số thì vẫn có dòng với "– chưa dùng"/"– không báo". Ở cỡ điện thoại mỗi khung vẫn một dòng,
   ở màn rộng bảng không kéo dãn hết thẻ.
-- Đáy sidebar: ghim dưới cùng (danh sách kênh dài vẫn cuộn phía trên), mỗi trợ lý một dòng (logo, tên,
-  thanh khúc mảnh, % hoặc "Hết") cho khung gần hết nhất, chữ nhỏ, không chiếm chỗ. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
-
-## Màn hình rộng (từ 1100px)
-
 - Kênh nằm cố định bên trái; thanh tab nằm dưới ô nhắn tin ở cột chat, rộng như trên điện thoại; không có nút ☰.
   Mở khung Phiên bên phải thì nút Phiên chỉ đậm icon và có chấm nhỏ, không tô nền; chỉ tab đang xem ở cột chat được tô.
 - Bấm Phiên hoặc mở một phiên: phiên hiện ở khung bên phải, chat và ô nhắn vẫn dùng được. Bấm Phiên lần nữa để đóng.
