@@ -154,6 +154,23 @@ const taskMessagesRoute = HttpRouter.add(
   ),
 );
 
+const threadHistoryRoute = HttpRouter.add(
+  "GET",
+  "/api/duet/thread-history",
+  authorized(
+    AuthOrchestrationReadScope,
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const threadId = new URL(request.url, "http://duet.invalid").searchParams.get("threadId");
+      if (threadId === null || threadId === "") return notFound();
+      const heartbeat = yield* DuetHeartbeat;
+      const history = yield* heartbeat.secretaryHistory(ThreadId.make(threadId));
+      if (history === null) return notFound();
+      return yield* pollJson(history);
+    }),
+  ),
+);
+
 // Agents show pictures, videos and sound clips as markdown of files on this machine; the phone gets
 // them here. Only media, and only inside a project folder or the folder where Codex keeps the pictures
 // it draws: no SVG, which could run script on this origin.
@@ -543,6 +560,7 @@ export const routes = Layer.mergeAll(
   unsubscribeRoute,
   tasksRoute,
   taskMessagesRoute,
+  threadHistoryRoute,
   machineRoute,
   mediaRoute,
 );

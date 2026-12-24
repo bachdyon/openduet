@@ -349,3 +349,31 @@ function base64UrlToBytes(text: string) {
   const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
+
+/** A secretary message from before the live window, as the chat shows it. */
+export interface HistoryMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly authored: boolean;
+  readonly text: string;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly createdAt: string;
+}
+
+export interface ThreadHistory {
+  readonly messages: ReadonlyArray<HistoryMessage>;
+  /** Answers the user gave to the secretary's questions, keyed by question. */
+  readonly answers: ReadonlyArray<Readonly<Record<string, unknown>>>;
+}
+
+/** Every message of a secretary session; the live stream carries only its latest turns. */
+export async function fetchThreadHistory(threadId: string): Promise<ThreadHistory | null> {
+  const response = await fetch(
+    `/api/duet/thread-history?threadId=${encodeURIComponent(threadId)}`,
+    {
+      credentials: "same-origin",
+    },
+  );
+  if (!response.ok) return null;
+  return (await response.json()) as ThreadHistory;
+}

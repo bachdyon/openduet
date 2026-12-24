@@ -160,7 +160,11 @@ const withTimeout = <A>(promise: Promise<A>, ms: number) =>
 export function connect(
   threadId: ThreadId,
   handlers: {
-    readonly onState: (projection: OrchestrationV2ThreadProjection | null) => void;
+    /** `partial`: the projection holds only the latest turns; older messages come separately. */
+    readonly onState: (
+      projection: OrchestrationV2ThreadProjection | null,
+      partial: boolean,
+    ) => void;
     readonly onStatus: (status: ConnectionStatus) => void;
   },
 ): DuetConnection {
@@ -187,6 +191,9 @@ export function connect(
       ? Promise.resolve()
       : withTimeout(new Promise<void>((resolve) => waiters.push(resolve)), ms);
 
+  // Kept across reconnects so a phone coming back resumes after what it holds instead of
+  // downloading the whole thread again.
+  let state: ThreadStreamState = initialThreadStreamState;
   const session = Effect.gen(function* () {
     setStatus("connecting");
     const protocol = yield* Layer.build(
@@ -202,8 +209,17 @@ export function connect(
       Effect.runPromiseWith(services)(rpc["orchestration.dispatchCommand"](command)).then(
         () => undefined,
       );
-    let state: ThreadStreamState = initialThreadStreamState;
-    yield* rpc["orchestration.subscribeThread"]({ threadId }).pipe(
+    // The chat reads messages, runs and questions, never turn items, which are most of a long
+    // thread's size: a bounded snapshot leaves out all but the latest turns' items.
+    yield* rpc["orchestration.subscribeThread"]({
+      threadId,
+      // A resume sends no snapshot: this marker says when it has caught up.
+      requestCompletionMarker: true,
+      acceptBoundedSnapshot: true,
+      acceptCompactTurnItems: true,
+      acceptCompactItemBodies: true,
+      ...(state.projection === null ? {} : { afterSequence: state.sequence }),
+    }).pipe(
       Stream.runForEach((item) =>
         Effect.sync(() => {
           state = applyThreadStreamItem(state, item);
@@ -219,7 +235,7 @@ export function connect(
             };
             setStatus("online");
           }
-          handlers.onState(state.projection);
+          handlers.onState(state.projection, state.partial !== null);
         }),
       ),
     );

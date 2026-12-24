@@ -40,6 +40,8 @@ import {
   fetchTaskThread,
   fixSpeech,
   fetchTasks,
+  fetchThreadHistory,
+  type ThreadHistory,
   openChannelSession,
   type PushState,
   makeAgentProject,
@@ -298,6 +300,11 @@ export function App() {
   const [view, setView] = useState<{
     readonly threadId: string;
     readonly projection: OrchestrationV2ThreadProjection | null;
+    readonly partial: boolean;
+  } | null>(null);
+  const [olderMessages, setOlderMessages] = useState<{
+    readonly threadId: string;
+    readonly history: ThreadHistory;
   } | null>(null);
   const [connection, setConnection] = useState<DuetConnection | null>(null);
   // Channel id to its secretary session, as the server opened it.
@@ -472,16 +479,21 @@ export function App() {
       : sessions[channelId];
   // A view from another channel's session never shows under this channel's name.
   const projection = view !== null && view.threadId === threadId ? view.projection : null;
-  const messages = useMemo<ReadonlyArray<MainMessage>>(() => {
+  const liveMessages = useMemo<ReadonlyArray<MainMessage>>(() => {
     // The server records an answer to the secretary's question as a user message restating every
     // question; the chat shows just what the user chose or wrote.
-    const answered = (projection?.runtimeRequests ?? []).flatMap((request) =>
-      request.kind === "user_input" &&
-      request.status === "resolved" &&
-      request.answers !== undefined
-        ? [request.answers]
-        : [],
-    );
+    const older =
+      olderMessages !== null && olderMessages.threadId === threadId ? olderMessages.history : null;
+    const answered = [
+      ...(projection?.runtimeRequests ?? []).flatMap((request) =>
+        request.kind === "user_input" &&
+        request.status === "resolved" &&
+        request.answers !== undefined
+          ? [request.answers]
+          : [],
+      ),
+      ...(older?.answers ?? []),
+    ];
     const answerOf = (text: string) => {
       const answers = answered.find((candidate) => {
         const asked = Object.keys(candidate);
@@ -497,19 +509,39 @@ export function App() {
         text: [...new Set(chosen)].join(" · ") || text,
       };
     };
-    return (projection?.messages ?? [])
+    const live = (projection?.messages ?? [])
       .filter(
         (message) =>
           message.role !== "system" &&
           (message.text.trim() !== "" || message.attachments.length > 0),
       )
+      .map((message) => ({
+        id: message.id as string,
+        role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+        authored: message.createdBy === "user",
+        text: message.text,
+        attachments: message.attachments,
+        at: DateTime.toEpochMillis(message.createdAt),
+      }));
+    const liveIds = new Set(live.map((message) => message.id));
+    const before = (older?.messages ?? [])
+      .filter((message) => !liveIds.has(message.id))
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        authored: message.authored,
+        text: message.text,
+        attachments: message.attachments,
+        at: Date.parse(message.createdAt),
+      }));
+    return [...before, ...live]
       .flatMap((message) => {
-        const at = DateTime.toEpochMillis(message.createdAt);
-        const answer = message.createdBy === "user" ? answerOf(message.text) : null;
+        const at = message.at;
+        const answer = message.authored ? answerOf(message.text) : null;
         const shown = {
           id: message.id,
-          role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
-          authored: message.createdBy === "user",
+          role: message.role,
+          authored: message.authored,
           text: answer?.text ?? message.text,
           attachments: message.attachments,
           at,
@@ -529,7 +561,16 @@ export function App() {
             ];
       })
       .toSorted((a, b) => a.at - b.at);
-  }, [projection]);
+  }, [projection, olderMessages, threadId]);
+  // Until the server answers, the chat shows what this phone last saw of it.
+  const messages =
+    projection === null && threadId !== undefined ? keptChat(threadId) : liveMessages;
+  useEffect(() => {
+    if (threadId === undefined || projection === null) return;
+    // oxlint-disable-next-line effecttsgo/global-timers -- a React debounce for a storage write, outside an Effect runtime
+    const timer = setTimeout(() => keepChat(threadId, liveMessages), 1_500);
+    return () => clearTimeout(timer);
+  }, [threadId, projection, liveMessages]);
   const busy = projection?.runs.some((run) => ACTIVE_RUN.has(run.status)) ?? false;
   const runningId = projection?.runs.find((run) => RUN_STOPPABLE.has(run.status))?.id ?? null;
   // A question answered by message stays "pending" after its run ends; once the user has written
@@ -577,7 +618,7 @@ export function App() {
     // The connection reaches state through its callbacks, which arrive after connect returns.
     let opened: DuetConnection | null = null;
     opened = connect(ThreadId.make(threadId), {
-      onState: (projection) => setView({ threadId, projection }),
+      onState: (projection, partial) => setView({ threadId, projection, partial }),
       onStatus: (next) => {
         setStatus(next);
         if (opened !== null) setConnection(opened);
@@ -588,6 +629,20 @@ export function App() {
       setConnection(null);
     };
   }, [threadId]);
+  // A bounded snapshot holds the latest turns; the messages before them load once beside it.
+  const historyNeeded =
+    view !== null && view.threadId === threadId && view.partial && view.projection !== null;
+  const historySeq = historyNeeded ? (view.projection?.messages[0]?.id ?? "") : null;
+  useEffect(() => {
+    if (threadId === undefined || historySeq === null) return;
+    let stopped = false;
+    void fetchThreadHistory(threadId).then((next) => {
+      if (!stopped && next !== null) setOlderMessages({ threadId, history: next });
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [threadId, historySeq]);
   const doneTodos = new Set(stored.doneTodos);
   const openTodos = todos.filter((todo) => !doneTodos.has(todo.id));
   const toggleTodo = (id: string) => {
@@ -4122,6 +4177,33 @@ const toEnd = (element: HTMLElement | null) => element?.scrollTo({ top: element.
 /** The last conversation read for each sub-session, shown at once when it is opened again. */
 const seenMessages = new Map<string, ReadonlyArray<DuetTaskMessage>>();
 
+// The latest messages of each secretary session, so opening the app shows the chat at once.
+const KEPT_CHAT_PREFIX = "openduet:chat:";
+const KEPT_CHAT_LENGTH = 80;
+const keptChats = new Map<string, ReadonlyArray<MainMessage>>();
+function keptChat(threadId: string): ReadonlyArray<MainMessage> {
+  const known = keptChats.get(threadId);
+  if (known !== undefined) return known;
+  let kept: ReadonlyArray<MainMessage> = [];
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEPT_CHAT_PREFIX + threadId) ?? "[]");
+    if (Array.isArray(parsed)) kept = parsed as ReadonlyArray<MainMessage>;
+  } catch {
+    kept = [];
+  }
+  keptChats.set(threadId, kept);
+  return kept;
+}
+function keepChat(threadId: string, messages: ReadonlyArray<MainMessage>) {
+  const latest = messages.slice(-KEPT_CHAT_LENGTH);
+  keptChats.set(threadId, latest);
+  try {
+    localStorage.setItem(KEPT_CHAT_PREFIX + threadId, JSON.stringify(latest));
+  } catch {
+    // A full storage only costs the instant start.
+  }
+}
+
 function SessionSheet(props: {
   readonly task: DuetTask;
   readonly connection: DuetConnection | null;
@@ -4181,7 +4263,7 @@ function SessionSheet(props: {
     load();
     if (!live) return () => void (stopped = true);
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
-    const timer = setInterval(load, 4_000);
+    const timer = setInterval(() => document.visibilityState === "visible" && load(), 4_000);
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -4655,7 +4737,7 @@ function SideChat(props: {
     load();
     if (!busy) return () => void (stopped = true);
     // oxlint-disable-next-line effecttsgo/global-timers -- a React polling loop, outside an Effect runtime
-    const timer = setInterval(load, 3_000);
+    const timer = setInterval(() => document.visibilityState === "visible" && load(), 3_000);
     return () => {
       stopped = true;
       clearInterval(timer);

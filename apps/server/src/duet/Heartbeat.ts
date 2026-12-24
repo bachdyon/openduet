@@ -146,6 +146,21 @@ export class DuetHeartbeat extends Context.Service<
     /** The run going on in a thread, so the phone can stop it. */
     readonly activeRunId: (threadId: ThreadId) => Effect.Effect<string | null>;
     /**
+     * A secretary session's whole conversation and the answers given to its questions; its live
+     * stream is a bounded window of the latest turns. `null` for any other thread.
+     */
+    readonly secretaryHistory: (threadId: ThreadId) => Effect.Effect<{
+      readonly messages: ReadonlyArray<{
+        readonly id: string;
+        readonly role: "user" | "assistant";
+        readonly authored: boolean;
+        readonly text: string;
+        readonly attachments: ReadonlyArray<ChatAttachment>;
+        readonly createdAt: string;
+      }>;
+      readonly answers: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    } | null>;
+    /**
      * Tells a new secretary session where its channel's notes are. With `remember` it also gets
      * those notes and the recent chat of the first of `carryFrom` that has any (the session just
      * replaced may itself have been a blank start); without, the notes are cleared.
@@ -331,16 +346,28 @@ const make = Effect.gen(function* () {
   const interruptedByUs = new Set<string>();
   const heldElsewhereNotified = new Set<ThreadId>();
 
-  const failureOf = (threadId: ThreadId, runId: string) =>
-    threads.getThreadRecords(threadId, ["turnItems"]).pipe(
+  // Reading a thread's turn items decodes all of them, tens of megabytes for a long session, and
+  // the task list asks every few seconds from each open device. A failed run's message and an
+  // approval's prompt never change, so each is read once.
+  const readOnce = new Map<string, string | null>();
+  const remember = (key: string, value: string | null) => {
+    if (readOnce.size >= 500) readOnce.clear();
+    readOnce.set(key, value);
+  };
+  const failureOf = (threadId: ThreadId, runId: string) => {
+    const key = `failure\u0000${threadId}\u0000${runId}`;
+    if (readOnce.has(key)) return Effect.succeed(readOnce.get(key) ?? null);
+    return threads.getThreadRecords(threadId, ["turnItems"]).pipe(
       Effect.map(({ turnItems }) => {
         const item = turnItems.findLast(
           (candidate) => candidate.type === "error" && candidate.runId === runId,
         );
         return item?.type === "error" ? item.failure.message : null;
       }),
+      Effect.tap((message) => Effect.sync(() => remember(key, message))),
       Effect.orElseSucceed(() => null),
     );
+  };
   const failureText = (message: string) =>
     HELD_ELSEWHERE.test(message) ? HELD_ELSEWHERE_TEXT : clip(message, 300);
 
@@ -945,13 +972,17 @@ const make = Effect.gen(function* () {
         pending.kind !== "user_input" &&
         pending.kind !== "dynamic_tool_call"
       ) {
-        const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"]);
-        const item = turnItems.findLast(
-          (candidate) =>
-            candidate.type === "approval_request" && candidate.requestId === pending.id,
-        );
-        const detail =
-          item?.type === "approval_request" ? (item.prompt ?? item.reason ?? null) : null;
+        const key = `approval\u0000${threadId}\u0000${pending.id}`;
+        let detail = readOnce.get(key) ?? null;
+        if (!readOnce.has(key)) {
+          const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"]);
+          const item = turnItems.findLast(
+            (candidate) =>
+              candidate.type === "approval_request" && candidate.requestId === pending.id,
+          );
+          detail = item?.type === "approval_request" ? (item.prompt ?? item.reason ?? null) : null;
+          remember(key, detail);
+        }
         approval = {
           requestId: pending.id,
           kind: APPROVAL_LABEL[pending.kind] ?? pending.kind,
@@ -1153,11 +1184,48 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => null),
     );
 
+  const secretaryHistory = Effect.fn("DuetHeartbeat.secretaryHistory")(
+    function* (threadId: ThreadId) {
+      if (!threadId.startsWith("openduet-")) return null;
+      const { messages, runtimeRequests } = yield* threads.getThreadRecords(threadId, [
+        "messages",
+        "runtimeRequests",
+      ]);
+      return {
+        messages: messages
+          .filter(
+            (message) =>
+              message.role !== "system" &&
+              (message.text.trim() !== "" || message.attachments.length > 0),
+          )
+          .map((message) => ({
+            id: message.id,
+            role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+            authored: message.createdBy === "user",
+            text: message.text,
+            attachments: message.attachments,
+            createdAt: DateTime.formatIso(message.createdAt),
+          })),
+        answers: runtimeRequests.flatMap((request) =>
+          request.kind === "user_input" &&
+          request.status === "resolved" &&
+          request.answers !== undefined
+            ? [request.answers]
+            : [],
+        ),
+      };
+    },
+    Effect.catchCause((cause) =>
+      Effect.logWarning("reading openduet history failed", { cause }).pipe(Effect.as(null)),
+    ),
+  );
+
   return {
     start,
     listTasks,
     taskMessages,
     activeRunId,
+    secretaryHistory,
     briefSession,
   } satisfies DuetHeartbeat["Service"];
 });
