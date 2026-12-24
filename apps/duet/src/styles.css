@@ -2740,69 +2740,70 @@ a.row {
 }
 .rings {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   flex: none;
 }
 .ring {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  width: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 6px;
+  border-radius: 12px;
+  background: var(--sage-bg);
+  font-size: 12px;
+  line-height: 1;
 }
 .ring svg {
   display: block;
+  flex: none;
   fill: none;
 }
 .ring circle:first-child {
-  stroke: rgba(40, 30, 20, 0.09);
+  stroke: rgba(40, 30, 20, 0.12);
 }
 .ring circle + circle {
   stroke: var(--sage);
-  stroke-linecap: round;
+}
+.ring.warn {
+  background: var(--amber-bg);
 }
 .ring.warn circle + circle {
   stroke: var(--amber);
 }
+.ring.bad {
+  background: #f5dedc;
+}
 .ring.bad circle + circle {
   stroke: var(--bad);
 }
+.ring.none {
+  background: #efece7;
+}
 .ring.none circle:first-child {
-  stroke-dasharray: 3 3;
+  stroke-dasharray: 2 2;
+}
+.ring .badge-name {
+  flex: 1;
+  color: var(--ink2);
 }
 .row .ring b {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
+  display: inline;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
+  min-width: 26px;
+  text-align: right;
+}
+.ring.warn b {
+  color: var(--amber);
 }
 .ring.bad b {
   color: var(--bad);
 }
 .ring.none b {
-  color: var(--ink3);
-}
-.row .ring small {
-  display: block;
-  margin-top: 3px;
-  font-size: 10.5px;
-  line-height: 1.2;
-  color: var(--ink3);
-  white-space: nowrap;
-  max-width: 48px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.usage-reset,
-.usage-note {
-  display: block;
-  font-size: 12px;
   color: var(--ink3);
 }
 .row small.usage-note {

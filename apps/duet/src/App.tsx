@@ -3617,8 +3617,8 @@ const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : 
 const ringName = (window: DuetUsage["windows"][number]) =>
   window.label === "Session" || window.label === "Weekly" ? windowName(window) : window.label;
 
-const RING_SIZE = 40;
-const RING_STROKE = 4;
+const RING_SIZE = 14;
+const RING_STROKE = 2.5;
 
 function UsageRing(props: { readonly used: number | null; readonly label: string }) {
   const center = RING_SIZE / 2;
@@ -3649,8 +3649,8 @@ function UsageRing(props: { readonly used: number | null; readonly label: string
           />
         ) : null}
       </svg>
+      <span className="badge-name">{props.label}</span>
       <b>{props.used === null ? "–" : used >= 100 ? "Hết" : `${used}%`}</b>
-      <small>{props.label}</small>
     </span>
   );
 }
