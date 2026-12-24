@@ -3613,75 +3613,85 @@ function resetText(resetsAt: string | null, now: number): string | null {
 
 const usageTone = (used: number) => (used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
 
-const METER_STEPS = Array.from({ length: 10 }, (_, step) => step);
+/** Short name under a ring: "5 giờ", "Tuần", or the model a weekly limit belongs to. */
+const ringName = (window: DuetUsage["windows"][number]) =>
+  window.label === "Session" || window.label === "Weekly" ? windowName(window) : window.label;
 
-function UsageMeter(props: { readonly used: number; readonly label: string }) {
-  // A sliver of use still lights the first step, so 3% never reads as untouched.
-  const lit = props.used <= 0 ? 0 : Math.max(1, Math.round(props.used / 10));
+const RING_SIZE = 40;
+const RING_STROKE = 4;
+
+function UsageRing(props: { readonly used: number | null; readonly label: string }) {
+  const center = RING_SIZE / 2;
+  const radius = center - RING_STROKE / 2;
+  const length = 2 * Math.PI * radius;
+  const used = props.used === null ? 0 : Math.min(100, Math.max(0, props.used));
   return (
     <span
-      className={`meter ${usageTone(props.used)}`}
+      className={`ring ${props.used === null ? "none" : usageTone(used)}`}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={props.used}
-      aria-label={`${props.label}: đã dùng ${props.used}%`}
+      aria-valuenow={used}
+      aria-label={
+        props.used === null ? `${props.label}: chưa có số` : `${props.label}: đã dùng ${used}%`
+      }
     >
-      {METER_STEPS.map((step) => (
-        <i key={step} className={step < lit ? "on" : undefined} />
+      <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
+        <circle cx={center} cy={center} r={radius} strokeWidth={RING_STROKE} />
+        {used > 0 ? (
+          <circle
+            cx={center}
+            cy={center}
+            r={radius}
+            strokeWidth={RING_STROKE}
+            strokeDasharray={`${(used / 100) * length} ${length}`}
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        ) : null}
+      </svg>
+      <b>{props.used === null ? "–" : used >= 100 ? "Hết" : `${used}%`}</b>
+      <small>{props.label}</small>
+    </span>
+  );
+}
+
+function UsageRings(props: { readonly usage: DuetUsage }) {
+  if (props.usage.needsAccess || props.usage.windows.length === 0) return null;
+  const noSession = !props.usage.windows.some((window) => window.kind === "session");
+  return (
+    <span className="rings">
+      {noSession ? <UsageRing used={null} label="5 giờ" /> : null}
+      {props.usage.windows.map((window) => (
+        <UsageRing
+          key={window.label + window.kind}
+          used={Math.round(window.usedPercent)}
+          label={ringName(window)}
+        />
       ))}
     </span>
   );
 }
 
-/** A short refill time for a table cell: "sau 3 giờ 20 phút" or "T2 28/12 23:00". */
-function shortReset(window: DuetUsage["windows"][number], now: number): string {
-  const reset = resetText(window.resetsAt, now);
-  if (reset === null) return "";
-  const when = reset.replace(/^làm mới /, "");
-  return when;
-}
-
-function UsageList(props: { readonly usage: DuetUsage; readonly driver: string }) {
+/** One line under the agent's name: what is used up, else when the fullest limit refills. */
+function UsageNote(props: { readonly usage: DuetUsage; readonly driver: string }) {
   const now = useSyncExternalStore(onMinute, readMinute);
   if (props.usage.needsAccess) {
     return (
-      <span className="usage-note">Chưa cho phép đọc mức dùng. Mở T3 Code trên máy để bật.</span>
+      <small className="usage-note">Chưa cho phép đọc mức dùng. Mở T3 Code trên máy để bật.</small>
     );
   }
-  if (props.usage.windows.length === 0) return null;
-  const noSession = !props.usage.windows.some((window) => window.kind === "session");
-  return (
-    <span className="usage">
-      {noSession ? (
-        <span className="usage-line usage-none">
-          <span>5 giờ</span>
-          <UsageMeter used={0} label="5 giờ" />
-          <b className="usage-pct">–</b>
-          <span className="usage-when">
-            {props.driver === "claudeAgent" ? "chưa dùng" : "không báo"}
-          </span>
-        </span>
-      ) : null}
-      {props.usage.windows.map((window) => {
-        const used = Math.round(window.usedPercent);
-        return (
-          <span key={window.label + window.kind} className="usage-line">
-            <span className="ellipsis">
-              {window.label === "Session" || window.label === "Weekly"
-                ? windowName(window)
-                : window.label}
-            </span>
-            <UsageMeter used={used} label={windowName(window)} />
-            <b className={`usage-pct ${usageTone(used)}`}>{used >= 100 ? "Hết" : `${used}%`}</b>
-            <span className={`usage-when${used >= 100 ? " tone-text-bad" : ""}`}>
-              {shortReset(window, now)}
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
+  const top = props.usage.windows.toSorted((a, b) => b.usedPercent - a.usedPercent)[0];
+  if (top === undefined) return null;
+  const reset = resetText(top.resetsAt, now);
+  if (top.usedPercent >= 100) {
+    return (
+      <small className="usage-note tone-text-bad">
+        Hết {ringName(top).toLowerCase()}
+        {reset ? ` · ${reset.replace("làm mới ", "")}` : ""}
+      </small>
+    );
+  }
+  return reset ? <small className="usage-note">{reset.replace("làm mới", "Làm mới")}</small> : null;
 }
 
 function MachineView(props: {
@@ -3721,7 +3731,7 @@ function MachineView(props: {
             <p className="row muted">Chưa có trợ lý nào. Cài Claude Code hoặc Codex trên máy.</p>
           ) : null}
           {providers?.map((provider) => (
-            <div key={provider.driver + provider.name} className="row agent">
+            <div key={provider.driver + provider.name} className="row">
               <span className="tile tone-plain">
                 <ProviderMark provider={provider.driver} variant="inline" />
               </span>
@@ -3734,9 +3744,10 @@ function MachineView(props: {
                   {PROVIDER_STATUS[provider.status]}
                 </small>
                 {provider.usage ? (
-                  <UsageList usage={provider.usage} driver={provider.driver} />
+                  <UsageNote usage={provider.usage} driver={provider.driver} />
                 ) : null}
               </span>
+              {provider.usage ? <UsageRings usage={provider.usage} /> : null}
             </div>
           ))}
         </div>

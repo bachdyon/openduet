@@ -2738,67 +2738,66 @@ a.row {
   color: inherit;
   text-decoration: none;
 }
-.usage {
-  display: grid;
-  gap: 7px;
-  max-width: 380px;
-  margin-top: 10px;
-}
-.usage-line {
-  display: grid;
-  grid-template-columns: 40px minmax(36px, 1fr) 32px auto;
-  align-items: center;
+.rings {
+  display: flex;
   gap: 8px;
-  font-size: 12.5px;
-  color: var(--ink2);
-}
-.usage-line.usage-none .meter > i {
-  background: rgba(40, 30, 20, 0.05);
-}
-.usage-when {
-  font-size: 12px;
-  color: var(--ink3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.row .usage-pct {
-  display: inline;
   flex: none;
-  font-size: 12.5px;
+}
+.ring {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 40px;
+}
+.ring svg {
+  display: block;
+  fill: none;
+}
+.ring circle:first-child {
+  stroke: rgba(40, 30, 20, 0.09);
+}
+.ring circle + circle {
+  stroke: var(--sage);
+  stroke-linecap: round;
+}
+.ring.warn circle + circle {
+  stroke: var(--amber);
+}
+.ring.bad circle + circle {
+  stroke: var(--bad);
+}
+.ring.none circle:first-child {
+  stroke-dasharray: 3 3;
+}
+.row .ring b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--ink);
-  text-align: right;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
 }
-.usage-line.usage-none .usage-pct {
-  color: var(--ink3);
-}
-.usage-pct.warn {
-  color: var(--amber);
-}
-.usage-pct.bad {
+.ring.bad b {
   color: var(--bad);
 }
-.meter {
-  display: flex;
-  gap: 2px;
-  min-width: 0;
+.ring.none b {
+  color: var(--ink3);
 }
-.meter > i {
-  flex: 1;
-  height: 5px;
-  border-radius: 2px;
-  background: rgba(40, 30, 20, 0.1);
-}
-.meter > i.on {
-  background: var(--sage);
-}
-.meter.warn > i.on {
-  background: var(--amber);
-}
-.meter.bad > i.on {
-  background: var(--bad);
+.row .ring small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--ink3);
+  white-space: nowrap;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .usage-reset,
 .usage-note {
@@ -2806,9 +2805,14 @@ a.row {
   font-size: 12px;
   color: var(--ink3);
 }
-.usage-note {
-  margin-top: 6px;
+.row small.usage-note {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--ink3);
 }
-.row.agent {
-  align-items: flex-start;
+.row small.usage-note.tone-text-bad {
+  color: var(--bad);
 }
