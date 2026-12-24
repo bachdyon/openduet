@@ -2817,3 +2817,6 @@ a.row {
 .row small.usage-note.tone-text-bad {
   color: var(--bad);
 }
+.row.agent {
+  align-items: flex-start;
+}

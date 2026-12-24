@@ -3731,7 +3731,7 @@ function MachineView(props: {
             <p className="row muted">Chưa có trợ lý nào. Cài Claude Code hoặc Codex trên máy.</p>
           ) : null}
           {providers?.map((provider) => (
-            <div key={provider.driver + provider.name} className="row">
+            <div key={provider.driver + provider.name} className="row agent">
               <span className="tile tone-plain">
                 <ProviderMark provider={provider.driver} variant="inline" />
               </span>
