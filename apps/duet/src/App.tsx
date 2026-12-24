@@ -28,6 +28,7 @@ import {
   type ChannelState,
   currentPushState,
   type DuetProvider,
+  type DuetUsage,
   type DuetTask,
   type DuetTaskMessage,
   enablePush,
@@ -3582,6 +3583,79 @@ const PROVIDER_STATUS: Record<DuetProvider["status"], string> = {
   disabled: "Đã tắt",
 };
 
+const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+
+function windowName(window: DuetUsage["windows"][number]): string {
+  if (window.label !== "Session" && window.label !== "Weekly") return `Tuần · ${window.label}`;
+  if (window.kind === "weekly") return "Tuần";
+  const minutes = window.minutes ?? 300;
+  return minutes % 60 === 0 ? `${minutes / 60} giờ` : `${minutes} phút`;
+}
+
+function resetText(resetsAt: string | null, now: number): string | null {
+  if (resetsAt === null) return null;
+  // oxlint-disable-next-line effecttsgo/global-date -- a display label computed in render, outside an Effect runtime
+  const at = new Date(resetsAt);
+  const left = at.getTime() - now;
+  if (!Number.isFinite(left)) return null;
+  if (left <= 0) return "vừa làm mới";
+  const minutes = Math.ceil(left / 60_000);
+  if (minutes < 60) return `làm mới sau ${minutes} phút`;
+  if (minutes < 24 * 60) {
+    const rest = minutes % 60;
+    return `làm mới sau ${Math.floor(minutes / 60)} giờ${rest > 0 ? ` ${rest} phút` : ""}`;
+  }
+  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  return `làm mới ${WEEKDAYS[at.getDay()]} ${at.getDate()}/${at.getMonth() + 1} ${time}`;
+}
+
+function UsageBars(props: { readonly usage: DuetUsage; readonly driver: string }) {
+  const now = useSyncExternalStore(onMinute, readMinute);
+  if (props.usage.needsAccess) {
+    return (
+      <span className="usage-note">Chưa cho phép đọc mức dùng. Mở T3 Code trên máy để bật.</span>
+    );
+  }
+  if (props.usage.windows.length === 0) return null;
+  const noSession = !props.usage.windows.some((window) => window.kind === "session");
+  return (
+    <span className="usage">
+      {noSession ? (
+        <span className="usage-reset">
+          {/* Claude leaves the 5-hour window out until a message opens it. */}
+          {props.driver === "claudeAgent"
+            ? "5 giờ: chưa dùng trong khung này"
+            : "5 giờ: chưa báo số cho khung này"}
+        </span>
+      ) : null}
+      {props.usage.windows.map((window) => {
+        const used = Math.round(window.usedPercent);
+        const tone = used >= 90 ? "bad" : used >= 70 ? "warn" : "ok";
+        const reset = resetText(window.resetsAt, now);
+        return (
+          <span key={window.label + window.kind} className="usage-line">
+            <span className="usage-head">
+              <span>{windowName(window)}</span>
+              <b className={`usage-pct ${tone}`}>Đã dùng {used}%</b>
+            </span>
+            <span
+              className="usage-bar"
+              role="meter"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={used}
+              aria-label={`${windowName(window)}: đã dùng ${used}%`}
+            >
+              <span className={tone} style={{ width: `${Math.min(100, Math.max(used, 2))}%` }} />
+            </span>
+            {reset ? <span className="usage-reset">{reset}</span> : null}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function MachineView(props: {
   readonly status: ConnectionStatus;
   readonly push: PushState;
@@ -3594,7 +3668,10 @@ function MachineView(props: {
   useEffect(() => {
     let stopped = false;
     void fetchProviders().then((next) => {
-      if (!stopped) setProviders(next);
+      if (!stopped) setProviders((current) => current ?? next);
+    });
+    void fetchProviders(true).then((next) => {
+      if (!stopped && next.length > 0) setProviders(next);
     });
     return () => {
       stopped = true;
@@ -3628,6 +3705,9 @@ function MachineView(props: {
                   />
                   {PROVIDER_STATUS[provider.status]}
                 </small>
+                {provider.usage ? (
+                  <UsageBars usage={provider.usage} driver={provider.driver} />
+                ) : null}
               </span>
             </div>
           ))}

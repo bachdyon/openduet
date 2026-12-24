@@ -97,10 +97,28 @@ export interface DuetProvider {
   readonly driver: string;
   readonly name: string;
   readonly status: "ready" | "warning" | "error" | "disabled";
+  /** Absent from servers that predate usage; `null` when the agent reports no limits. */
+  readonly usage?: DuetUsage | null;
 }
 
-export async function fetchProviders(): Promise<ReadonlyArray<DuetProvider>> {
-  const response = await fetch("/api/duet/machine", { credentials: "same-origin" });
+export interface DuetUsage {
+  readonly checkedAt: string;
+  readonly needsAccess: boolean;
+  readonly windows: ReadonlyArray<{
+    readonly kind: "session" | "weekly";
+    /** "Session" and "Weekly" are the main allowance; any other is one model's weekly limit. */
+    readonly label: string;
+    readonly usedPercent: number;
+    readonly resetsAt: string | null;
+    readonly minutes: number | null;
+  }>;
+}
+
+/** `limits` asks the machine to read usage again first, which can take a few seconds. */
+export async function fetchProviders(limits = false): Promise<ReadonlyArray<DuetProvider>> {
+  const response = await fetch(`/api/duet/machine${limits ? "?limits=1" : ""}`, {
+    credentials: "same-origin",
+  });
   if (!response.ok) return [];
   const body = (await response.json()) as { providers?: ReadonlyArray<DuetProvider> };
   return body.providers ?? [];

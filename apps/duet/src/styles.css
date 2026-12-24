@@ -2738,3 +2738,59 @@ a.row {
   color: inherit;
   text-decoration: none;
 }
+.usage {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.usage-line {
+  display: grid;
+  gap: 4px;
+}
+.usage-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.row .usage-pct {
+  display: inline;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.usage-pct.warn {
+  color: var(--amber);
+}
+.usage-pct.bad {
+  color: var(--bad);
+}
+.usage-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: #ece8e1;
+  overflow: hidden;
+}
+.usage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sage);
+}
+.usage-bar > .warn {
+  background: var(--amber);
+}
+.usage-bar > .bad {
+  background: var(--bad);
+}
+.usage-reset,
+.usage-note {
+  display: block;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.usage-note {
+  margin-top: 6px;
+}

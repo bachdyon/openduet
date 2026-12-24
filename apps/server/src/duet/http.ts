@@ -262,7 +262,14 @@ const machineRoute = HttpRouter.add(
   authorized(
     AuthOrchestrationReadScope,
     Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
       const registry = yield* ProviderRegistry.ProviderRegistry;
+      if (new URL(request.url, "http://duet.invalid").searchParams.get("limits") === "1") {
+        // A slow provider read must not hold the page; the next open shows what it brings.
+        yield* registry
+          .refreshUsageLimits()
+          .pipe(Effect.timeout(Duration.seconds(8)), Effect.ignore);
+      }
       const providers = yield* registry.getProviders;
       return HttpServerResponse.jsonUnsafe({
         providers: providers
@@ -272,6 +279,22 @@ const machineRoute = HttpRouter.add(
             driver: provider.driver,
             name: provider.displayName ?? provider.driver,
             status: provider.status,
+            usage:
+              provider.usageLimits === undefined
+                ? null
+                : {
+                    checkedAt: provider.usageLimits.checkedAt,
+                    needsAccess: provider.usageLimits.needsUsageAccess === true,
+                    windows: provider.usageLimits.windows
+                      .filter((window) => window.kind === "session" || window.kind === "weekly")
+                      .map((window) => ({
+                        kind: window.kind,
+                        label: window.label,
+                        usedPercent: window.usedPercent,
+                        resetsAt: window.resetsAt ?? null,
+                        minutes: window.windowDurationMins ?? null,
+                      })),
+                  },
           })),
       });
     }),
