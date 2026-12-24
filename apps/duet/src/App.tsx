@@ -3705,7 +3705,7 @@ function DrawerUsage(props: { readonly open: boolean }) {
         const key = provider.driver + provider.name;
         const open = expanded === key;
         const used = Math.round(top.usedPercent);
-        const lines = open ? windows : used >= 100 ? [top] : [];
+        const lines = open ? windows : [];
         return (
           <button
             key={key}
@@ -3718,7 +3718,9 @@ function DrawerUsage(props: { readonly open: boolean }) {
               <ProviderMark provider={provider.driver} variant="inline" />
               <b>{providerName(provider.driver)}</b>
               <UsageMeter used={used} label={windowName(top)} />
-              <span className={`usage-pct ${usageTone(used)}`}>{used}%</span>
+              <span className={`usage-pct ${usageTone(used)}`}>
+                {used >= 100 ? "Hết" : `${used}%`}
+              </span>
             </span>
             {lines.map((window) => (
               <small

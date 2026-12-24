@@ -145,7 +145,7 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
   chia 10 khúc kèm "N%" và giờ làm mới; dùng hết thì ghi "Hết lượt … · mở lại …". Từ 70% vàng, từ 90% đỏ.
   Thiếu khung 5 giờ thì có một dòng ghi rõ.
 - Đáy sidebar: ghim dưới cùng (danh sách kênh dài vẫn cuộn phía trên), mỗi trợ lý một dòng (logo, tên,
-  thanh khúc, %) cho khung gần hết nhất; chỉ khi hết lượt mới có thêm dòng chữ đỏ. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
+  thanh khúc mảnh, % hoặc "Hết") cho khung gần hết nhất, chữ nhỏ, không chiếm chỗ. Bấm dòng thì mở thêm các khung còn lại, bấm lại thì thu.
 
 ## Màn hình rộng (từ 1100px)
 
