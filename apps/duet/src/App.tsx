@@ -4614,7 +4614,11 @@ function SessionSheet(props: {
       {messages !== null && task.status === "running" ? (
         <div className="running static">
           <Spark />
-          <span className="grow">{`${providerName(task.provider)} đang làm`}</span>
+          <span className="grow">
+            {(task.agents ?? 0) > 0
+              ? `${task.agents} agent ${providerName(task.provider)} đang làm`
+              : `${providerName(task.provider)} đang làm`}
+          </span>
           <span className="muted">{runningFor(task.startedAt)}</span>
         </div>
       ) : null}
