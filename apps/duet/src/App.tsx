@@ -4830,6 +4830,14 @@ function SideChat(props: {
             <Icon name="plus" />
           </button>
         ) : null}
+        <button
+          type="button"
+          className="fab wide-only"
+          aria-label="Đóng hỏi riêng"
+          onClick={props.onBack}
+        >
+          <Icon name="close" />
+        </button>
       </header>
       {messages === null ? <p className="empty">Đang tải…</p> : null}
       {messages !== null && shown.length === 0 && pending.length === 0 ? (
