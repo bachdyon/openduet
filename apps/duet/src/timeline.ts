@@ -405,7 +405,11 @@ export const taskTone = (task: DuetTask) =>
         ? "muted"
         : "run";
 
-export const taskLabel = (task: DuetTask) =>
-  task.status === "running" && (task.background ?? 0) > 0
-    ? `Chạy nền ${task.background} việc`
-    : TASK_STATUS[task.status];
+export const taskLabel = (task: DuetTask) => {
+  const background = task.background ?? 0;
+  if (task.status !== "running" || background === 0) return TASK_STATUS[task.status];
+  const agents = task.agents ?? 0;
+  if (agents === 0) return `Chạy nền ${background} việc`;
+  const rest = background - agents;
+  return rest > 0 ? `${agents} agent đang làm, ${rest} việc nền` : `${agents} agent đang làm`;
+};

@@ -19,6 +19,8 @@ export interface DuetTask {
   readonly sideChats?: ReadonlyArray<string>;
   /** Commands left running in the background after its turn; absent from older servers. */
   readonly background?: number;
+  /** How many of those are subagents; absent from older servers. */
+  readonly agents?: number;
   readonly startedAt: string | null;
   /** When the secretary sent it more work after launching it. */
   readonly followUps?: ReadonlyArray<string>;

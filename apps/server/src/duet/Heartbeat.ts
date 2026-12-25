@@ -94,6 +94,8 @@ export interface DuetTask {
   readonly sideChats: ReadonlyArray<string>;
   /** Commands its turn left running in the background; the session counts as working till they end. */
   readonly background: number;
+  /** How many of those are subagents. */
+  readonly agents: number;
   readonly startedAt: string | null;
   /** When the secretary sent this session more work after launching it. */
   readonly followUps: ReadonlyArray<string>;
@@ -959,9 +961,11 @@ const make = Effect.gen(function* () {
       const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
       if (shell === null || shell.archivedAt !== null || shell.deletedAt !== null) continue;
       const completedAt = shell.latestRunCompletedAt ?? null;
-      const background = (shell.pendingBackgroundTasks ?? []).filter((task) =>
+      const holding = (shell.pendingBackgroundTasks ?? []).filter((task) =>
         backgroundWorkHoldsCompletion([task]),
-      ).length;
+      );
+      const background = holding.length;
+      const agents = holding.filter((task) => task.kind === "subagent").length;
       const active =
         ACTIVE.has(shell.status) ||
         (background > 0 && (shell.status === "completed" || shell.status === "idle"));
@@ -1021,6 +1025,7 @@ const make = Effect.gen(function* () {
         runId: shell.activeRunId ?? null,
         sideChats: entry.sideChats,
         background,
+        agents,
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
         followUps: entry.followUps.map((at) => DateTime.formatIso(DateTime.makeUnsafe(at))),
