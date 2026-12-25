@@ -229,6 +229,17 @@ const isWide = () => matchMedia(WIDE).matches;
 const SIDE_KEY = "openduet.sideWidth";
 const PANEL_KEY = "openduet.panelWidth";
 const TODO_TAP_KEY = "openduet.todoTap";
+const HINTS_KEY = "openduet.hints";
+const HINTS_EVENT = "openduet:hints";
+const watchHints = (onChange: () => void) => {
+  window.addEventListener(HINTS_EVENT, onChange);
+  return () => window.removeEventListener(HINTS_EVENT, onChange);
+};
+const readHints = () => localStorage.getItem(HINTS_KEY) === "on";
+const setHints = (on: boolean) => {
+  localStorage.setItem(HINTS_KEY, on ? "on" : "off");
+  window.dispatchEvent(new Event(HINTS_EVENT));
+};
 /** Widths the user dragged to last time, as the app's CSS variables. */
 const storedWidths = () => {
   const widths: Record<string, string> = {};
@@ -2460,7 +2471,7 @@ function Composer(props: {
   /** Where the refresh button keeps the draft across the reload. */
   readonly draftKey: string;
   /** A line about where messages go, shown over the box. */
-  readonly note?: string;
+  readonly note?: string | undefined;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
   readonly placeholder: string;
@@ -3757,6 +3768,7 @@ function MachineView(props: {
   readonly onTodoTap: (next: "send" | "fill") => void;
   readonly onMenu: () => void;
 }) {
+  const hints = useSyncExternalStore(watchHints, readHints);
   const [providers, setProviders] = useState<ReadonlyArray<DuetProvider> | null>(null);
   useEffect(() => {
     let stopped = false;
@@ -3872,6 +3884,26 @@ function MachineView(props: {
               </small>
             </span>
             <span className={`switch${props.todoTap === "fill" ? " on" : ""}`} />
+          </button>
+          <button
+            type="button"
+            className="row"
+            role="switch"
+            aria-checked={hints}
+            onClick={() => setHints(!hints)}
+          >
+            <span className="tile tone-sage">
+              <Icon name="hand" size={18} />
+            </span>
+            <span className="grow">
+              <b>Hiện hướng dẫn các tính năng ẩn</b>
+              <small>
+                {hints
+                  ? "Mẹo dùng hiện dưới ô nhắn tin"
+                  : "Đang tắt: ô nhắn tin gọn, không kèm mẹo"}
+              </small>
+            </span>
+            <span className={`switch${hints ? " on" : ""}`} />
           </button>
         </div>
       </main>
@@ -4226,6 +4258,7 @@ function SessionSheet(props: {
   /** A message went to the session: its status changes, so the list is read again. */
   readonly onSent: () => void;
 }) {
+  const hints = useSyncExternalStore(watchHints, readHints);
   const { task } = props;
   const [messages, setMessages] = useState(() => seenMessages.get(task.threadId) ?? null);
   // Sent here but not read back yet: shown at once, so a send never looks lost.
@@ -4644,7 +4677,9 @@ function SessionSheet(props: {
         <Composer
           note={
             task.status === "running"
-              ? `${providerName(task.provider)} đang làm: bấm gửi để chen vào lượt này, giữ 2 giây để xếp hàng chờ lượt xong.`
+              ? hints
+                ? `${providerName(task.provider)} đang làm: bấm gửi để chen vào lượt này, giữ 2 giây để xếp hàng chờ lượt xong.`
+                : undefined
               : `Tin nhắn ở đây đi thẳng tới ${providerName(task.provider)}, không qua thư ký.`
           }
           draftKey={`task:${task.threadId}`}

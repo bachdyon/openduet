@@ -113,6 +113,9 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Tab Máy, mục Trò chuyện, bật "Bấm gợi ý để sửa trước khi gửi": bấm nút gợi ý dưới tin thì chữ
   vào ô nhắn tin, bàn phím bật, chưa gửi và nút vẫn còn. Tắt đi thì bấm là gửi luôn như cũ.
   Đổi trên máy này thì máy kia (tải lại) cũng theo; máy chưa từng đổi giữ lựa chọn cũ của nó.
+- Tab Máy, mục Trò chuyện, "Hiện hướng dẫn các tính năng ẩn" mặc định tắt: mở phiên phụ đang chạy
+  thì dưới ô nhắn không có dòng "bấm gửi để chen vào…". Bật lên thì dòng đó hiện; giữ 2 giây vẫn
+  xếp hàng dù tắt hay bật.
 - Nút gợi ý dưới tin có dấu X: bấm X thì gợi ý biến mất ở chat (mọi máy), không gửi gì,
   và cũng rời tab Việc cần làm.
 - Lúc thư ký đang trả lời, gợi ý ở chat và ở tab Việc mờ đi, tiêu đề đổi thành "Thư ký đang cập nhật việc còn chờ…";
