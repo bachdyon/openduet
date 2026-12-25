@@ -978,7 +978,7 @@ export function App() {
         />
       ) : null}
 
-      <div className="bottom">
+      <div className="bottom" ref={trackFooter}>
         <div className="bottom-inner">
           {tab === "todo" && !sheetOpen ? (
             <Composer
@@ -4159,6 +4159,20 @@ const speechContext = (
 const readPlaces = new Map<string, { readonly shown: number; readonly fromEnd: number }>();
 
 const toPageEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+
+// The footer grows with notes, the attach menu and long drafts; the feed keeps room for all of
+// it, so nothing at the end of the chat sits under the footer, and a reader at the end stays there.
+function trackFooter(footer: HTMLDivElement | null) {
+  if (footer === null) return;
+  const root = document.documentElement;
+  const observer = new ResizeObserver(() => {
+    const atEnd = root.scrollHeight - window.scrollY - window.innerHeight < 80;
+    root.style.setProperty("--foot", `${Math.ceil(footer.getBoundingClientRect().height)}px`);
+    if (atEnd) toPageEnd();
+  });
+  observer.observe(footer);
+  return () => observer.disconnect();
+}
 
 /** Whether the page is scrolled well up from its end, where a button back down helps. */
 function usePageFarFromEnd() {

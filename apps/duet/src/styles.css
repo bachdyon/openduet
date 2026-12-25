@@ -280,7 +280,8 @@ code {
 
 /* chat feed */
 .feed {
-  padding: 4px 0 200px;
+  /* Room for the footer and the round buttons floating above it. */
+  padding: 4px 0 calc(var(--foot, 150px) + 68px);
 }
 .empty {
   text-align: center;
@@ -534,7 +535,8 @@ code {
   bottom: 0;
   z-index: 12;
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, var(--bg) 22%);
+  /* Opaque below its top edge, however tall notes and menus make it. */
+  background: linear-gradient(transparent, var(--bg) 24px);
   pointer-events: none;
 }
 .bottom-inner {
