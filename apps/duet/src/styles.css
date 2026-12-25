@@ -900,7 +900,8 @@ code {
   color: var(--ink);
 }
 .aside-empty {
-  margin: 22vh 32px 0;
+  margin: 22vh auto 0;
+  padding: 0 32px;
   text-align: center;
   color: var(--ink2);
   font-size: 15px;
