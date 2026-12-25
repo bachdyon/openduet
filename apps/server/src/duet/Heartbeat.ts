@@ -352,6 +352,40 @@ const make = Effect.gen(function* () {
   // the task list asks every few seconds from each open device. A failed run's message and an
   // approval's prompt never change, so each is read once.
   const readOnce = new Map<string, string | null>();
+  // A subagent's thread never runs on its own, so its shell stays idle; the parent's subagent
+  // record says whether it still runs. An ended one never changes, so it is read once.
+  const subagentEnds = new Map<
+    ThreadId,
+    { status: "done" | "failed" | "stopped"; at: string | null }
+  >();
+  const subagentEnd = Effect.fn("Heartbeat.subagentEnd")(function* (
+    threadId: ThreadId,
+    parent: ThreadId,
+  ) {
+    const known = subagentEnds.get(threadId);
+    if (known !== undefined) return known;
+    const { subagents } = yield* threads
+      .getThreadRecords(parent, ["subagents"])
+      .pipe(Effect.orElseSucceed(() => ({ subagents: [] })));
+    const record = subagents.find((candidate) => candidate.childThreadId === threadId);
+    if (record === undefined) return null;
+    const status =
+      record.status === "completed"
+        ? "done"
+        : record.status === "failed"
+          ? "failed"
+          : record.status === "cancelled" || record.status === "interrupted"
+            ? "stopped"
+            : null;
+    if (status === null) return { status: "running", at: null } as const;
+    const ended = {
+      status,
+      at: record.completedAt === null ? null : DateTime.formatIso(record.completedAt),
+    } as const;
+    if (subagentEnds.size >= 500) subagentEnds.clear();
+    subagentEnds.set(threadId, ended);
+    return ended;
+  });
   const remember = (key: string, value: string | null) => {
     if (readOnce.size >= 500) readOnce.clear();
     readOnce.set(key, value);
@@ -961,6 +995,10 @@ const make = Effect.gen(function* () {
       const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
       if (shell === null || shell.archivedAt !== null || shell.deletedAt !== null) continue;
       const completedAt = shell.latestRunCompletedAt ?? null;
+      const ended =
+        shell.status === "idle" && threadId.startsWith("thread:subagent:")
+          ? yield* subagentEnd(threadId, entry.parent)
+          : null;
       const holding = (shell.pendingBackgroundTasks ?? []).filter((task) =>
         backgroundWorkHoldsCompletion([task]),
       );
@@ -1018,9 +1056,11 @@ const make = Effect.gen(function* () {
                 ? "done"
                 : shell.status === "failed"
                   ? "failed"
-                  : shell.status === "idle"
-                    ? "idle"
-                    : "stopped",
+                  : ended !== null
+                    ? ended.status
+                    : shell.status === "idle"
+                      ? "idle"
+                      : "stopped",
         stuck: active && isStuck(threadId),
         runId: shell.activeRunId ?? null,
         sideChats: entry.sideChats,
@@ -1029,7 +1069,7 @@ const make = Effect.gen(function* () {
         startedAt:
           shell.latestRunStartedAt == null ? null : DateTime.formatIso(shell.latestRunStartedAt),
         followUps: entry.followUps.map((at) => DateTime.formatIso(DateTime.makeUnsafe(at))),
-        completedAt: completedAt === null ? null : DateTime.formatIso(completedAt),
+        completedAt: completedAt === null ? (ended?.at ?? null) : DateTime.formatIso(completedAt),
         failure,
         approval,
       });
