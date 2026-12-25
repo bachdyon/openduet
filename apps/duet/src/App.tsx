@@ -4802,7 +4802,7 @@ function SideChat(props: {
   return (
     <section ref={sheetRef} className="sheet session" aria-label={`Hỏi riêng: ${props.title}`}>
       <header className="top">
-        <button type="button" className="fab" aria-label="Về phiên" onClick={props.onBack}>
+        <button type="button" className="fab keep" aria-label="Về phiên" onClick={props.onBack}>
           <Icon name="back" />
         </button>
         <div className="pill">
@@ -4830,14 +4830,6 @@ function SideChat(props: {
             <Icon name="plus" />
           </button>
         ) : null}
-        <button
-          type="button"
-          className="fab wide-only"
-          aria-label="Đóng hỏi riêng"
-          onClick={props.onBack}
-        >
-          <Icon name="close" />
-        </button>
       </header>
       {messages === null ? <p className="empty">Đang tải…</p> : null}
       {messages !== null && shown.length === 0 && pending.length === 0 ? (

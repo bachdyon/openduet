@@ -870,10 +870,6 @@ code {
 .sheet > .top {
   padding-top: 12px;
 }
-/* The phone's back button already closes it; a wide panel hides that one. */
-.wide-only {
-  display: none;
-}
 .fab:disabled {
   opacity: 0.5;
 }
@@ -2549,7 +2545,8 @@ button.link {
   .wide .top > .fab:first-child {
     display: none;
   }
-  .wide .top > .fab.wide-only {
+  /* Hỏi riêng has no other way out on a wide screen. */
+  .wide .top > .fab.keep {
     display: grid;
   }
   .wide .scrim {
