@@ -156,7 +156,8 @@ Phần còn lại rà tay trong trình duyệt ở cỡ điện thoại (400×86
 - Kéo mép cột kênh và mép khung phiên để đổi độ rộng; tải lại trang vẫn giữ. Bấm đúp mép để về mặc định.
 - Thu hẹp cửa sổ dưới 1100px thì về đúng bố cục điện thoại.
 - Kênh chat và màn phiên chỉ vẽ 30 tin gần nhất; cuộn gần đầu thì vẽ thêm, giữ nguyên chỗ đang đọc.
-- Cuộn lên đọc tin cũ, mở một phiên phụ rồi bấm quay lại: về đúng chỗ đang đọc (cả kênh chat lẫn màn phiên mở lại).
+- Cuộn lên đọc tin cũ trong kênh chat, mở một phiên phụ rồi bấm quay lại: kênh về đúng chỗ đang đọc.
+- Mở lại bất kỳ phiên nào (kể cả phiên đã cuộn lên đọc dở): luôn hiện tin nhắn cuối cùng.
 - Đọc bằng micro: ngừng nói chừng một giây thì đoạn vừa nói được sửa theo ngữ cảnh cuộc trò chuyện (dùng mô hình dọn bản ghi trong cài đặt máy chủ, agent nào cũng được); ghi chú "Đã sửa theo ngữ cảnh: …" hiện trên ô nhắn; gõ sửa thì chữ của người dùng thắng, ghi chú ẩn.
 - Cuộn qua một câu trả lời dài có dòng phiên phụ ở đầu: dòng phiên (tên, trạng thái, "Cho câu") nổi thành một thẻ chung rộng hết cột (nhiều phiên thì cách nhau bằng đường kẻ mờ) ngay dưới thanh trên cùng cho tới hết câu trả lời đó, rồi nhường cho dòng phiên kế tiếp; bấm vào vẫn mở phiên.
 - Khi thư ký (kênh chat) hoặc phiên phụ (màn phiên) đang chạy và ô nhắn trống: nút gửi thành nút dừng (ô vuông); bấm thì dừng lượt đó. Gõ chữ hoặc đính kèm file thì nút trở lại thành Gửi; chạy xong thì luôn là Gửi.

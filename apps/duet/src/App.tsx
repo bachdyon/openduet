@@ -4357,22 +4357,11 @@ function SessionSheet(props: {
     rest.push(message);
   }
   const sheetRef = useRef<HTMLElement>(null);
-  const placeKey = `task:${task.threadId}`;
-  const stickRef = useRef((readPlaces.get(placeKey)?.fromEnd ?? 0) < 160);
+  // Opened again, a session always lands on its latest message.
+  const stickRef = useRef(true);
   const [farFromEnd, setFarFromEnd] = useState(false);
   // Only the latest messages are drawn; scrolling near the top draws older ones.
-  const [shown, setShown] = useState(() => readPlaces.get(placeKey)?.shown ?? PAGE);
-  // Opened again, the sheet lands where the reader left it, once its messages are drawn.
-  const restoredRef = useRef(false);
-  const hasMessages = messages !== null;
-  useLayoutEffect(() => {
-    const sheet = sheetRef.current;
-    const place = readPlaces.get(placeKey);
-    if (!hasMessages || restoredRef.current || sheet === null) return;
-    restoredRef.current = true;
-    if (place !== undefined && place.fromEnd >= 160)
-      sheet.scrollTop = sheet.scrollHeight - sheet.clientHeight - place.fromEnd;
-  }, [hasMessages, placeKey]);
+  const [shown, setShown] = useState(PAGE);
   const visible = rest.slice(-shown);
   // What a failed turn was asked: the button under the error sends it again.
   const lastAsk = rest.findLast(
@@ -4449,7 +4438,6 @@ function SessionSheet(props: {
         const sheet = event.currentTarget;
         const distance = sheet.scrollHeight - sheet.clientHeight - sheet.scrollTop;
         stickRef.current = distance < 160;
-        if (restoredRef.current) readPlaces.set(placeKey, { shown, fromEnd: distance });
         setFarFromEnd(distance > 400);
         if (sheet.scrollTop < 400 && hidden > 0 && keepRef.current === null) {
           keepRef.current = sheet.scrollHeight - sheet.scrollTop;
